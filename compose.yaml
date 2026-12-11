@@ -1,0 +1,20 @@
+services:
+  app:
+    build: .
+    image: mashaer-analytics
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      # SQLite lives in a named volume; it is seeded from the workbook on the
+      # first start (empty database). `just reset` wipes it.
+      - data:/app/data
+      - type: bind
+        source: "${SEED_XLSX:-./2nd anal .xlsx}"
+        target: /app/seed.xlsx
+        read_only: true
+    # Chromium (PDF reports) crashes on Docker's default 64 MB /dev/shm.
+    shm_size: 512m
+    restart: unless-stopped
+
+volumes:
+  data:

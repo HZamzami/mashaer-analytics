@@ -1,0 +1,158 @@
+package templates
+
+import "github.com/HZamzami/mashaer-analytics/internal/models"
+
+// TimelineCard is the signature element: daily volume across the season with
+// the three phases shaded and the Day of Arafah marked. Dragging selects a
+// date range; the phase buttons set the phase filter.
+templ TimelineCard(vm PageVM) {
+	<section class="card" aria-labelledby="timeline-heading">
+		<div class="card-head">
+			<div class="min-w-0">
+				<h2 id="timeline-heading" class="card-title">{ T(vm.F.Lang, "timeline.title") }</h2>
+				<p class="card-sub">{ T(vm.F.Lang, "timeline.hint") }</p>
+			</div>
+			<div class="ms-auto flex flex-wrap items-center gap-1.5" role="group" aria-label={ T(vm.F.Lang, "period") }>
+				<button type="button" class="btn btn-outline btn-sm" data-period="" aria-pressed={ boolStr(vm.F.Period == "" && vm.F.From == "" && vm.F.To == "") }>
+					{ T(vm.F.Lang, "timeline.clear") }
+				</button>
+				for _, p := range models.Periods {
+					<button type="button" class="btn btn-outline btn-sm" data-period={ p } aria-pressed={ boolStr(vm.F.Period == p) }>
+						<i class={ "kpi-dot", phaseDot(p) } aria-hidden="true"></i>
+						{ PeriodLabel(vm.F.Lang, p) }
+					</button>
+				}
+			</div>
+		</div>
+		<div id="chart-timeline" dir="ltr" class="h-[150px] w-full px-2" role="img" aria-label={ T(vm.F.Lang, "timeline.title") }></div>
+	</section>
+}
+
+func phaseDot(p string) string {
+	switch p {
+	case models.PeriodReadiness:
+		return "bg-green"
+	case models.PeriodOperation:
+		return "bg-gold"
+	}
+	return "bg-ink-30"
+}
+
+func boolStr(b bool) string {
+	if b {
+		return "true"
+	}
+	return "false"
+}
+
+// MapSection hosts the MapLibre map, its layer panel and legend.
+templ MapSection(vm PageVM) {
+	<section class="map-shell" aria-labelledby="map-heading">
+		<h2 id="map-heading" class="sr-only">{ T(vm.F.Lang, "map.title") }</h2>
+		<div id="map" class="absolute inset-0" tabindex="-1"></div>
+		<div class="map-panel top-3 end-3 w-[248px] max-w-[calc(100%-1.5rem)]" x-data="{ open: window.innerWidth >= 768 }">
+			<button type="button" class="flex w-full items-center gap-2 px-3 py-2.5 text-sm font-semibold cursor-pointer" x-on:click="open = !open" x-bind:aria-expanded="open ? 'true' : 'false'" aria-controls="layer-panel">
+				@Icon("layers", "h-4 w-4 text-ink-80")
+				{ T(vm.F.Lang, "map.layers") }
+				<span class="ms-auto text-ink-60" x-bind:class="open ? 'rotate-180' : ''">
+					@Icon("chevron-down", "h-4 w-4")
+				</span>
+			</button>
+			<div id="layer-panel" class="border-t border-ink-10 p-3 max-h-[60vh] overflow-y-auto" x-show="open" x-cloak>
+				<fieldset>
+					<legend class="sr-only">{ T(vm.F.Lang, "map.heat") }</legend>
+					<label class="layer-toggle">
+						<input type="checkbox" x-model="$store.map.layers.heat" x-on:change="$store.map.apply()"/>
+						{ T(vm.F.Lang, "map.heat") }
+					</label>
+					<div class="seg grid-cols-3 mt-1.5" x-show="$store.map.layers.heat" role="radiogroup" aria-label={ T(vm.F.Lang, "map.heat.weight") }>
+						@segOption("heatWeight", "count", T(vm.F.Lang, "map.heat.count"))
+						@segOption("heatWeight", "p1", T(vm.F.Lang, "map.heat.p1"))
+						@segOption("heatWeight", "delay", T(vm.F.Lang, "map.heat.delay"))
+					</div>
+				</fieldset>
+				<fieldset>
+					<legend class="sr-only">{ T(vm.F.Lang, "map.pins") }</legend>
+					<label class="layer-toggle">
+						<input type="checkbox" x-model="$store.map.layers.pins" x-on:change="$store.map.apply()"/>
+						{ T(vm.F.Lang, "map.pins") }
+					</label>
+					<div class="seg grid-cols-2 mt-1.5" x-show="$store.map.layers.pins" role="radiogroup" aria-label={ T(vm.F.Lang, "map.pins.color") }>
+						@segOption("pinColor", "priority", T(vm.F.Lang, "map.pins.priority"))
+						@segOption("pinColor", "category", T(vm.F.Lang, "map.pins.category"))
+					</div>
+				</fieldset>
+				<fieldset>
+					<legend class="sr-only">{ T(vm.F.Lang, "map.blocks") }</legend>
+					<label class="layer-toggle">
+						<input type="checkbox" x-model="$store.map.layers.blocks" x-on:change="$store.map.apply()"/>
+						{ T(vm.F.Lang, "map.blocks") }
+					</label>
+					<div class="seg grid-cols-2 mt-1.5" x-show="$store.map.layers.blocks" role="radiogroup" aria-label={ T(vm.F.Lang, "map.blocks.metric") }>
+						@segOption("blockMetric", "density", T(vm.F.Lang, "map.blocks.density"))
+						@segOption("blockMetric", "response", T(vm.F.Lang, "map.blocks.response"))
+					</div>
+				</fieldset>
+				<fieldset>
+					<legend class="sr-only">{ T(vm.F.Lang, "map.places") }</legend>
+					<label class="layer-toggle">
+						<input type="checkbox" x-model="$store.map.layers.places" x-on:change="$store.map.apply()"/>
+						{ T(vm.F.Lang, "map.places") }
+					</label>
+					<p class="text-[11px] text-ink-50 mt-1 leading-snug">{ T(vm.F.Lang, "map.places.hint") }</p>
+				</fieldset>
+			</div>
+		</div>
+		<details class="map-panel map-legend-box bottom-8 start-3 w-[260px] max-w-[calc(100%-1.5rem)] text-xs" open x-data x-init="if (window.innerWidth < 768) $el.open = false">
+			<summary class="cursor-pointer select-none px-3 py-2 font-semibold text-ink">{ T(vm.F.Lang, "map.legend") }</summary>
+			<div id="map-legend" class="px-3 pb-3 grid gap-3" aria-live="polite" aria-label={ T(vm.F.Lang, "map.legend") }></div>
+		</details>
+	</section>
+}
+
+templ segOption(prop, value, label string) {
+	<label>
+		<input type="radio" name={ "map-" + prop } value={ value } x-model={ "$store.map." + prop } x-on:change="$store.map.apply()"/>
+		<span>{ label }</span>
+	</label>
+}
+
+// ChartsStrip holds the three ECharts panels; each has a table twin.
+templ ChartsStrip(vm PageVM) {
+	<div class="grid gap-4 xl:grid-cols-2">
+		@chartCard(vm.F.Lang, "pareto", T(vm.F.Lang, "chart.pareto"), T(vm.F.Lang, "chart.pareto.sub"), "", false)
+		@chartCard(vm.F.Lang, "contractor", T(vm.F.Lang, "chart.contractor"), T(vm.F.Lang, "chart.contractor.sub"), "", true)
+		@chartCard(vm.F.Lang, "phases", T(vm.F.Lang, "chart.phases"), T(vm.F.Lang, "chart.phases.sub"), "xl:col-span-2", false)
+	</div>
+}
+
+templ chartCard(lang, id, title, sub, extra string, metricSwitch bool) {
+	<section class={ "card flex flex-col min-w-0", extra } x-data="{ table: false }" aria-labelledby={ "h-" + id }>
+		<div class="card-head">
+			<div class="min-w-0">
+				<h2 id={ "h-" + id } class="card-title">{ title }</h2>
+				<p class="card-sub" id={ "sub-" + id }>{ sub }</p>
+			</div>
+			if metricSwitch {
+				<div class="seg grid-flow-col ms-auto" role="group" aria-label={ T(lang, "chart.metric") }>
+					<button type="button" data-contractor-metric="response" aria-pressed="true">{ T(lang, "seg.response") }</button>
+					<button type="button" data-contractor-metric="resolution" aria-pressed="false">{ T(lang, "seg.resolution") }</button>
+				</div>
+			}
+			<button type="button" class={ "btn btn-ghost btn-sm", templ.KV("ms-auto", !metricSwitch) } x-on:click="table = !table; $nextTick(() => window.KDCharts && window.KDCharts.resize())" x-bind:aria-pressed="table ? 'true' : 'false'">
+				<span x-show="!table">
+					@Icon("table", "h-4 w-4")
+				</span>
+				<span x-show="table" x-cloak>
+					@Icon("chart", "h-4 w-4")
+				</span>
+				<span x-text={ "table ? '" + T(lang, "chart.chart") + "' : '" + T(lang, "chart.table") + "'" }>{ T(lang, "chart.table") }</span>
+			</button>
+		</div>
+		<div class="flex-1 px-2 pb-3">
+			<!-- ECharts lays text out for LTR; RTL mirroring is done in the chart options. -->
+			<div id={ "chart-" + id } dir="ltr" class={ "w-full", templ.KV("h-[300px] max-sm:h-[540px]", id == "phases"), templ.KV("h-[360px]", id != "phases") } x-show="!table" role="img" aria-label={ title }></div>
+			<div id={ "table-" + id } class="overflow-x-auto px-2 max-h-[340px] overflow-y-auto" x-show="table" x-cloak></div>
+		</div>
+	</section>
+}

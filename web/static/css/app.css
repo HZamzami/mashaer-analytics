@@ -1,0 +1,399 @@
+/* Dashboard-only components, layered on the Kidana kit (kidana.css).
+   Same rules: kit colours only, lighter tints for hover, borders not shadows
+   (shadows only on floating things: drawer, map panels, popups, dialog). */
+
+@layer components {
+  /* ---------- shell */
+  .skip-link {
+    @apply absolute start-3 -top-12 z-[60] rounded-lg bg-ink px-3 py-2 text-white focus:top-3;
+  }
+  .site-tab {
+    @apply relative shrink-0;
+  }
+  .site-tab > span {
+    @apply relative inline-flex items-center gap-2 px-1 py-3 text-ink-80 border-b-2 border-transparent cursor-pointer whitespace-nowrap transition-colors;
+  }
+  .site-tab:hover > span {
+    @apply text-ink;
+  }
+  .site-tab input:checked + span {
+    @apply text-ink font-semibold border-gold;
+  }
+  .site-tab input:focus-visible + span {
+    @apply outline-2 outline-offset-2 outline-sky rounded-sm;
+  }
+  .site-tab .count {
+    @apply rounded-full bg-ink-5 px-1.5 text-[11px] font-medium text-ink-80;
+  }
+  .site-tab input:checked + span .count {
+    @apply bg-gold-20 text-ink;
+  }
+
+  /* compact filter controls (kit: h-9 in filter bars) */
+  .filter-bar select.input,
+  .filter-bar input.input {
+    @apply h-9 text-[13px];
+  }
+  .filter-bar select.input:disabled {
+    @apply bg-ink-5 text-ink-60 cursor-not-allowed;
+  }
+  .kpi-link {
+    @apply ms-1 font-medium text-ink underline decoration-gold underline-offset-2 hover:text-gold-80 cursor-pointer;
+  }
+  .kpi-extreme {
+    @apply rounded-md bg-gold-10 px-1.5 py-0.5 -mx-1.5;
+  }
+  .filter-chip {
+    @apply inline-flex items-center gap-1 rounded-full border border-gold-50 bg-gold-10 ps-2.5 pe-1 py-0.5 text-xs text-ink;
+  }
+  .filter-chip button {
+    @apply inline-flex h-5 w-5 items-center justify-center rounded-full text-ink-80 hover:bg-gold-20 hover:text-ink cursor-pointer;
+  }
+
+  /* ---------- KPI tiles */
+  .kpi {
+    @apply bg-white border border-ink-10 rounded-card p-4 flex flex-col gap-1 min-w-0;
+  }
+  .kpi-label {
+    @apply flex items-center gap-2 text-xs font-medium text-ink-80;
+  }
+  .kpi-dot {
+    @apply inline-block h-2 w-2 shrink-0 rounded-full;
+  }
+  .kpi-value {
+    @apply text-2xl font-semibold leading-tight text-ink;
+  }
+  .kpi-unit {
+    @apply text-sm font-medium text-ink-80 ms-1;
+  }
+  .kpi-sub {
+    @apply text-xs text-ink-80 leading-snug;
+  }
+
+  /* ---------- section header inside a card */
+  .card-head {
+    @apply flex flex-wrap items-start gap-x-3 gap-y-1 px-4 pt-4;
+  }
+  .card-title {
+    @apply font-semibold text-ink;
+  }
+  .card-sub {
+    @apply text-xs text-ink-80;
+  }
+
+  /* ---------- map */
+  .map-shell {
+    @apply bg-white border border-ink-10 rounded-card relative overflow-hidden;
+    height: clamp(520px, calc(100vh - 210px), 880px);
+  }
+  .map-panel {
+    @apply absolute z-10 bg-white border border-ink-10 rounded-card shadow-lg;
+  }
+  .map-panel fieldset + fieldset {
+    @apply border-t border-ink-10 pt-3 mt-3;
+  }
+  .map-panel legend {
+    @apply text-xs font-medium text-ink-80 mb-1.5;
+  }
+  .seg {
+    @apply grid gap-1 rounded-lg bg-ink-5 p-1;
+  }
+  .seg label {
+    @apply relative;
+  }
+  .seg input {
+    @apply absolute opacity-0 pointer-events-none;
+  }
+  .seg span {
+    @apply flex min-h-8 items-center justify-center rounded-md px-2 text-xs text-ink-80 cursor-pointer select-none text-center leading-tight;
+  }
+  .seg input:checked + span {
+    @apply bg-white text-ink font-medium border border-ink-10;
+  }
+  .seg input:focus-visible + span {
+    @apply outline-2 outline-offset-1 outline-sky;
+  }
+  .seg > button {
+    @apply flex min-h-7 items-center justify-center rounded-md border border-transparent px-3 text-xs text-ink-80 cursor-pointer whitespace-nowrap;
+  }
+  .seg > button:hover {
+    @apply text-ink;
+  }
+  .seg > button[aria-pressed="true"] {
+    @apply bg-white text-ink font-medium border-ink-10;
+  }
+  .seg > button:focus-visible {
+    @apply outline-2 outline-offset-1 outline-sky;
+  }
+  .layer-toggle {
+    @apply flex items-center gap-2 py-1 text-sm text-ink cursor-pointer;
+  }
+  .legend-ramp {
+    @apply h-2 w-full rounded-full;
+  }
+  .legend-swatch {
+    @apply inline-block h-3 w-3 shrink-0 rounded-full border-2 border-white;
+    box-shadow: 0 0 0 1px var(--color-ink-30);
+  }
+
+  /* ---------- drawer */
+  .drawer {
+    @apply fixed inset-y-0 end-0 z-50 flex w-full flex-col bg-white border-s border-ink-10 shadow-lg sm:w-[460px];
+    transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s linear 220ms;
+    transform: translateX(100%);
+    visibility: hidden;
+  }
+  [dir="rtl"] .drawer {
+    transform: translateX(-100%);
+  }
+  .drawer[data-open="true"] {
+    transform: none;
+    visibility: visible;
+    transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s;
+  }
+  .drawer-section {
+    @apply px-5 py-4 border-b border-ink-10;
+  }
+  .drawer-section h3 {
+    @apply mb-3 text-xs font-medium text-ink-80;
+  }
+  .facts {
+    @apply grid grid-cols-2 gap-x-4 gap-y-3;
+  }
+  .facts dt {
+    @apply text-xs text-ink-60;
+  }
+  .facts dd {
+    @apply text-sm text-ink break-words;
+  }
+  .metric-box {
+    @apply rounded-lg border border-ink-10 p-3;
+  }
+
+  /* lifecycle: a real sequence, so the steps are drawn as a timeline */
+  .lifecycle {
+    @apply relative grid gap-4 ps-6;
+  }
+  .lifecycle::before {
+    content: "";
+    @apply absolute top-2 bottom-2 start-[7px] w-0.5 bg-ink-10;
+  }
+  .lifecycle li {
+    @apply relative;
+  }
+  .lifecycle .node {
+    @apply absolute -start-6 top-1 h-4 w-4 rounded-full border-2 border-white;
+    box-shadow: 0 0 0 1px var(--color-ink-30);
+  }
+  .lifecycle .gap-label {
+    @apply mt-1 inline-flex items-center gap-1 rounded-full bg-ink-5 px-2 py-0.5 text-xs text-ink-80;
+  }
+
+  /* escalation ladder (4 levels) */
+  .ladder {
+    @apply grid grid-cols-4 gap-1;
+  }
+  .ladder span {
+    @apply h-1.5 rounded-full bg-ink-10;
+  }
+  .ladder span.on-1,
+  .ladder span.on-2 {
+    @apply bg-gold;
+  }
+  .ladder span.on-3,
+  .ladder span.on-4 {
+    @apply bg-fail;
+  }
+
+  .track {
+    @apply h-2 flex-1 overflow-hidden rounded-full bg-ink-10;
+  }
+  .track > i {
+    @apply block h-full rounded-full;
+  }
+
+  /* ---------- table sort links */
+  .th-sort {
+    @apply inline-flex items-center gap-1 hover:text-ink cursor-pointer;
+  }
+  .th-sort[aria-sort] {
+    @apply text-ink;
+  }
+  .sr-link {
+    @apply font-medium text-ink underline decoration-gold-50 underline-offset-4 hover:decoration-gold cursor-pointer;
+  }
+
+  /* ---------- dialog */
+  .dropzone {
+    @apply flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-ink-30 bg-ink-5 px-4 py-5 text-center text-sm text-ink-80 transition-colors;
+  }
+  .dropzone[data-over="true"] {
+    @apply border-gold bg-gold-10 text-ink;
+  }
+}
+
+/* refetch: hold the previous render at reduced opacity, no skeleton flash */
+.is-refreshing {
+  opacity: 0.55;
+  transition: opacity 120ms;
+}
+
+/* MapLibre chrome in kit style */
+.maplibregl-popup-content {
+  font-family: var(--font-sans);
+  border-radius: 10px !important;
+  border: 1px solid var(--color-ink-10);
+  box-shadow: 0 10px 15px -3px rgb(76 79 83 / 0.12), 0 4px 6px -4px rgb(76 79 83 / 0.12) !important;
+  padding: 8px 10px !important;
+  color: var(--color-ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.maplibregl-popup-tip {
+  display: none;
+}
+.maplibregl-ctrl-group {
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  border: 1px solid var(--color-ink-10);
+}
+.maplibregl-ctrl-attrib {
+  font-size: 10px;
+}
+.maplibregl-canvas:focus-visible {
+  outline: 2px solid var(--color-sky);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer,
+  .drawer[data-open="true"] {
+    transition: none;
+  }
+}
+
+/* MapLibre's unlayered `.maplibregl-map { position: relative }` outranks
+   Tailwind's layered utilities, so the map box is pinned with an ID rule. */
+#map {
+  position: absolute;
+  inset: 0;
+}
+
+/* Mobile: filter controls collapse behind the «Filters» toggle (Chips row).
+   The open state lives on the wrapper: HTMX resets the swapped element's
+   class on settle. The ID rule beats the layered max-md:hidden utility. */
+@media (width < 48rem) {
+  .filters-open > #filter-controls {
+    display: grid;
+  }
+}
+
+/* Export menu + toast (floating → shadow, per kit) */
+@layer components {
+  .menu-pop {
+    @apply absolute end-0 top-full z-[60] mt-1.5 w-72 rounded-xl border border-ink-10 bg-white p-1 shadow-lg;
+  }
+  .menu-item {
+    @apply flex w-full items-start gap-2.5 rounded-lg px-3 py-2 text-start text-sm text-ink hover:bg-ink-5 focus-visible:bg-ink-5 focus-visible:outline-none cursor-pointer;
+  }
+  .menu-item svg {
+    @apply mt-0.5 shrink-0 text-ink-80;
+  }
+  .menu-item b {
+    @apply block font-medium;
+  }
+  .menu-item small {
+    @apply block text-xs text-ink-60 leading-snug;
+  }
+  .toast {
+    @apply fixed bottom-6 start-1/2 z-[80] -translate-x-1/2 rtl:translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm text-white shadow-lg opacity-0 pointer-events-none transition-opacity duration-200;
+  }
+  .toast.show {
+    @apply opacity-100;
+  }
+}
+
+/* Search: our own clear button, only while there is text (unlayered so it
+   beats the flex utility). */
+#f-q::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+#f-q:placeholder-shown + .search-clear {
+  display: none;
+}
+
+/* Category + date filters fold away until asked for (or set); 2xl fits all
+   twelve in one row, phones show them inside the «Filters» panel. */
+@media (width < 96rem) {
+  .more-f {
+    display: none;
+  }
+  .more-open .more-f,
+  .filters-open .more-f {
+    display: block;
+  }
+}
+
+/* Phones: whole request card opens the drawer; comfortable tap targets. */
+.ticket-card {
+  position: relative;
+}
+.ticket-card .sr-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+@media (pointer: coarse) {
+  .kpi-link {
+    display: inline-block;
+    padding-block: 10px;
+    margin-block: -10px;
+  }
+  .seg button {
+    min-height: 40px;
+  }
+  .maplibregl-ctrl-group button {
+    width: 40px;
+    height: 40px;
+  }
+  .filter-chip button {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+/* Table twin of the contractor chart: names need room. */
+#table-contractor td:first-child,
+#table-contractor th:first-child {
+  min-width: 14rem;
+}
+
+/* Map legend: collapsible (closed by default on phones). */
+.map-legend-box > summary {
+  list-style: none;
+}
+.map-legend-box > summary::-webkit-details-marker {
+  display: none;
+}
+.map-legend-box > summary::after {
+  content: "▾";
+  float: inline-end;
+  color: var(--color-ink-60);
+}
+.map-legend-box:not([open]) > summary::after {
+  content: "▸";
+}
+[dir="rtl"] .map-legend-box:not([open]) > summary::after {
+  content: "◂";
+}
+
+/* Phones: extreme-times controls live in the «Filters» panel. */
+@media (width < 48rem) {
+  .tools-adv {
+    display: none;
+  }
+  .filters-open .tools-adv {
+    display: block;
+  }
+}

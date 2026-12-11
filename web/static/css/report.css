@@ -1,0 +1,891 @@
+/* Printable report (/report → /report.pdf). Fixed A4 sheets; everything is
+   scoped under .rp so the dashboard is untouched. Logical properties only, so
+   Arabic (RTL) and English (LTR) mirror without separate rules. */
+
+@page {
+  size: A4;
+  margin: 0;
+}
+
+.rp {
+  margin: 0;
+  background: #e7e7e8;
+  color: var(--kd-ink);
+  font-family: var(--kd-font);
+  font-size: 9pt;
+  line-height: 1.45;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+  text-rendering: geometricPrecision;
+}
+.rp .num,
+.rp .qty {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* ---------------------------------------------------------------- sheets */
+.rp-page {
+  position: relative;
+  box-sizing: border-box;
+  width: 210mm;
+  height: 297mm;
+  margin: 10mm auto;
+  padding: 11mm 14mm 9mm;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 8px 28px rgb(0 0 0 / 0.08);
+  break-after: page;
+  page-break-after: always;
+}
+.rp-page:last-of-type {
+  break-after: auto;
+  page-break-after: auto;
+}
+@media print {
+  .rp {
+    background: none;
+  }
+  .rp-page {
+    margin: 0;
+    box-shadow: none;
+  }
+}
+
+.rp-head {
+  display: flex;
+  align-items: center;
+  gap: 3mm;
+  padding-bottom: 3mm;
+  border-bottom: 0.6pt solid var(--kd-ink-10);
+  font-size: 7.5pt;
+  color: var(--kd-ink-60);
+}
+.rp-head-logo {
+  height: 6.5mm;
+  width: auto;
+}
+.rp-head-title {
+  font-weight: 600;
+  color: var(--kd-ink);
+  padding-inline-start: 3mm;
+  border-inline-start: 0.6pt solid var(--kd-ink-10);
+}
+.rp-head-scope {
+  margin-inline-start: auto;
+  max-width: 95mm;
+  text-align: end;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-dot {
+  margin-inline: 1.2mm;
+  color: var(--kd-ink-30);
+}
+.rp-body {
+  flex: 1;
+  min-height: 0;
+  padding-top: 6mm;
+  display: flex;
+  flex-direction: column;
+}
+.rp-foot {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 2.5mm;
+  border-top: 0.6pt solid var(--kd-ink-10);
+  font-size: 7.5pt;
+  color: var(--kd-ink-60);
+}
+.rp-foot b {
+  color: var(--kd-ink);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- type */
+.rp-kicker {
+  display: flex;
+  align-items: center;
+  gap: 2.2mm;
+  font-size: 8.5pt;
+  font-weight: 600;
+  color: var(--kd-gold);
+  letter-spacing: 0.02em;
+}
+.rp-kicker i {
+  width: 8mm;
+  height: 0.8pt;
+  background: var(--kd-gold);
+}
+.rp-title {
+  margin: 2mm 0 0;
+  font-size: 17pt;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--kd-ink);
+  text-wrap: balance;
+}
+.rp-lede {
+  margin: 2mm 0 0;
+  max-width: 160mm;
+  font-size: 9pt;
+  color: var(--kd-ink-80);
+}
+.rp-h3 {
+  margin: 6mm 0 2.5mm;
+  font-size: 9.5pt;
+  font-weight: 600;
+  color: var(--kd-ink);
+}
+.rp-small,
+.rp-foot-note {
+  margin: 2.5mm 0 0;
+  font-size: 7.8pt;
+  color: var(--kd-ink-60);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1.5mm;
+}
+.rp-sw {
+  display: inline-block;
+  width: 3mm;
+  height: 2mm;
+  border-radius: 0.5mm;
+  margin-inline-end: 1.5mm;
+  vertical-align: middle;
+}
+.rp-sw-dash {
+  height: 0;
+  border-top: 1pt dashed var(--kd-ink);
+  border-radius: 0;
+}
+.rp-sw-tick {
+  width: 3.5mm;
+  height: 0.9mm;
+  background: var(--kd-ink);
+}
+
+/* ---------------------------------------------------------------- cover */
+.rp-cover {
+  padding: 0;
+}
+.rp-cover-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14mm 16mm 0;
+}
+.rp-cover-logo {
+  height: 13mm;
+  width: auto;
+}
+.rp-cover-tag {
+  font-size: 7.5pt;
+  font-weight: 600;
+  color: var(--kd-ink-60);
+  border: 0.6pt solid var(--kd-ink-30);
+  border-radius: 99px;
+  padding: 1mm 3mm;
+}
+.rp-cover-body {
+  padding: 22mm 16mm 0;
+  position: relative;
+}
+.rp-cover-body::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 22mm;
+  width: 5mm;
+  height: 30mm;
+  background: var(--kd-gold);
+}
+.rp-cover-kicker {
+  margin: 0;
+  font-size: 11pt;
+  color: var(--kd-gold);
+  font-weight: 600;
+}
+.rp-cover-title {
+  margin: 3mm 0 0;
+  font-size: 34pt;
+  line-height: 1.15;
+  font-weight: 600;
+  color: var(--kd-ink);
+}
+.rp-cover-meta {
+  margin: 10mm 0 0;
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr;
+  gap: 6mm;
+}
+.rp-cover-meta dt {
+  font-size: 7.5pt;
+  color: var(--kd-ink-60);
+  font-weight: 600;
+  margin-bottom: 1mm;
+}
+.rp-cover-meta dd {
+  margin: 0;
+  font-size: 9.5pt;
+  font-weight: 600;
+}
+.rp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5mm;
+}
+.rp-chip {
+  font-size: 8pt;
+  font-weight: 600;
+  background: var(--kd-gold-10, #f6f1ea);
+  border: 0.6pt solid var(--kd-gold-30, #e6dac6);
+  border-radius: 99px;
+  padding: 0.6mm 2.4mm;
+}
+.rp-hijri {
+  display: block;
+  font-size: 8pt;
+  font-weight: 400;
+  color: var(--kd-ink-60);
+}
+.rp-cover-stats {
+  margin: 12mm 16mm 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-top: 0.8pt solid var(--kd-ink);
+}
+.rp-cover-stats > div {
+  padding: 4mm 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6mm;
+}
+.rp-cover-stats > div + div {
+  padding-inline-start: 5mm;
+  border-inline-start: 0.6pt solid var(--kd-ink-10);
+}
+.rp-stat-label {
+  font-size: 7.8pt;
+  font-weight: 600;
+  color: var(--kd-ink-80);
+}
+.rp-stat-value {
+  font-size: 22pt;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.rp-stat-value small,
+.rp-kpi-value small {
+  font-size: 0.5em;
+  font-weight: 600;
+  color: var(--kd-ink-80);
+  margin-inline-start: 1mm;
+}
+.rp-stat-sub {
+  font-size: 7.8pt;
+  color: var(--kd-ink-60);
+}
+.rp-cover-map {
+  margin: 10mm 0 0;
+  flex: 1;
+  min-height: 0;
+}
+.rp-cover-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 6mm;
+  padding: 3.2mm 16mm;
+  background: var(--kd-ink);
+  color: #fff;
+  font-size: 7.5pt;
+}
+
+/* ---------------------------------------------------------------- maps */
+.rp-map {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  background: var(--kd-ink-5);
+}
+.rp-map img.rp-snap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.rp-map .maplibregl-control-container {
+  display: none;
+}
+.rp-map-wide {
+  height: 92mm;
+  border-radius: 2mm;
+  margin-top: 5mm;
+}
+.rp-minimaps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4mm;
+  margin-top: 6mm;
+}
+.rp-minimaps figure {
+  margin: 0;
+}
+.rp-minimap {
+  height: 78mm;
+  border-radius: 2mm;
+}
+.rp-minimaps figcaption {
+  margin-top: 1.8mm;
+  font-size: 8.5pt;
+  color: var(--kd-ink-80);
+}
+.rp-minimaps figcaption b {
+  color: var(--kd-ink);
+  margin-inline-end: 1mm;
+}
+.rp-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 5.4mm;
+  height: 5.4mm;
+  border-radius: 99px;
+  display: grid;
+  place-items: center;
+  background: var(--kd-ink);
+  color: #fff;
+  font-size: 7pt;
+  font-weight: 700;
+  box-shadow: 0 0 0 0.8pt #fff, 0 1px 3px rgb(0 0 0 / 0.35);
+}
+.rp-pin.top {
+  background: var(--kd-fail);
+}
+.rp-map-fail {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 8pt;
+  color: var(--kd-ink-60);
+}
+.rp-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4mm;
+  margin-top: 2mm;
+  font-size: 7.8pt;
+  color: var(--kd-ink-80);
+}
+.rp-legend-ramp {
+  gap: 2mm;
+}
+.rp-ramp {
+  width: 30mm;
+  height: 2mm;
+  border-radius: 1mm;
+  background: linear-gradient(to var(--rp-end, right), #f4ede2, var(--kd-gold), #8c6a3a);
+}
+[dir="rtl"] .rp-ramp {
+  --rp-end: left;
+}
+
+/* ---------------------------------------------------------------- figures */
+.rp-figure {
+  margin: 5mm 0 0;
+}
+.rp-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--kd-font);
+}
+
+/* ---------------------------------------------------------------- tables */
+.rp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8.2pt;
+  margin-top: 3mm;
+}
+.rp-table th {
+  text-align: start;
+  font-weight: 600;
+  font-size: 7.4pt;
+  color: var(--kd-ink-60);
+  padding: 1.5mm 1.4mm;
+  border-bottom: 0.8pt solid var(--kd-ink-30);
+  vertical-align: bottom;
+  line-height: 1.25;
+}
+.rp-table td {
+  padding: 1.6mm 1.4mm;
+  border-bottom: 0.5pt solid var(--kd-ink-10);
+  vertical-align: middle;
+}
+.rp-table-tight td {
+  padding-block: 1.25mm;
+}
+/* Column alignment, per cell type (start/end follow the language):
+   text, names, IDs, dates  → start  (EN left,  AR right)   default
+   counts, %, durations     → .n end (EN right, AR left)
+   rank badges              → .c centre
+   Never put dir= or .num on a cell itself: its own direction would flip
+   start/end away from the header. Isolate the content with <bdi>/<span>. */
+.rp-table .n {
+  text-align: end;
+  white-space: nowrap;
+}
+.rp-table .c {
+  text-align: center;
+  width: 7mm;
+}
+.rp-table tbody tr:last-child td {
+  border-bottom: 0.8pt solid var(--kd-ink-30);
+}
+.rp-name {
+  max-width: 62mm;
+  line-height: 1.3;
+}
+.rp-clip {
+  max-width: 40mm;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-rank {
+  display: inline-grid;
+  place-items: center;
+  min-width: 4.6mm;
+  height: 4.6mm;
+  border-radius: 99px;
+  background: var(--kd-ink);
+  color: #fff;
+  font-size: 6.8pt;
+  font-weight: 700;
+}
+.rp-rank-muted {
+  background: var(--kd-ink-10);
+  color: var(--kd-ink-80);
+}
+.rp-p1 {
+  margin-inline-start: 1mm;
+  font-size: 6.5pt;
+  font-weight: 700;
+  color: var(--kd-fail);
+  border: 0.6pt solid var(--kd-fail);
+  border-radius: 1mm;
+  padding: 0 0.8mm;
+}
+
+/* bars inside tables */
+.rp-barcol {
+  width: 38mm;
+}
+.rp-barcol-wide {
+  width: 58mm;
+}
+.rp-barcol,
+.rp-barcol-wide {
+  white-space: nowrap;
+}
+.rp-barcol > *,
+.rp-barcol-wide > * {
+  vertical-align: middle;
+}
+.rp-barcol .rp-bar {
+  width: 24mm;
+}
+.rp-barcol-wide .rp-bar {
+  width: 42mm;
+}
+.rp-bar {
+  position: relative;
+  display: inline-block;
+  width: calc(100% - 13mm);
+  height: 2.2mm;
+  border-radius: 1.1mm;
+  background: var(--kd-ink-5);
+  margin-inline-end: 1.6mm;
+  overflow: hidden;
+}
+.rp-bar-lg {
+  height: 3mm;
+}
+.rp-bar > i {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: inherit;
+  background: var(--kd-gold);
+}
+.rp-bar > i.rp-bar-fail {
+  background: var(--kd-fail);
+}
+.rp-bar > i.rp-bar-muted {
+  background: var(--kd-ink-30);
+}
+.rp-bar-half::after {
+  content: "";
+  position: absolute;
+  inset-block: -0.4mm;
+  inset-inline-start: 50%;
+  border-inline-start: 0.8pt dashed var(--kd-ink);
+}
+.rp-pareto tr.rp-cut td {
+  border-bottom: 1pt dashed var(--kd-ink);
+}
+
+/* ---------------------------------------------------------------- KPIs */
+.rp-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3.5mm;
+  margin-top: 6mm;
+}
+.rp-kpi {
+  border: 0.6pt solid var(--kd-ink-10);
+  border-radius: 2mm;
+  padding: 3.5mm 4mm;
+  display: flex;
+  flex-direction: column;
+  gap: 1mm;
+}
+.rp-kpi-label {
+  display: flex;
+  align-items: center;
+  gap: 1.5mm;
+  font-size: 7.8pt;
+  font-weight: 600;
+  color: var(--kd-ink-80);
+}
+.rp-kpi-value {
+  font-size: 20pt;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.rp-kpi-sub {
+  font-size: 7.6pt;
+  color: var(--kd-ink-80);
+}
+.rp-kpi-note {
+  font-size: 7pt;
+  color: var(--kd-ink-60);
+  line-height: 1.35;
+}
+.rp-meter {
+  position: relative;
+  display: block;
+  height: 1.6mm;
+  border-radius: 1mm;
+  background: var(--kd-ink-5);
+  overflow: visible;
+}
+.rp-meter i {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: inherit;
+}
+.rp-meter b {
+  position: absolute;
+  top: -0.6mm;
+  bottom: -0.6mm;
+  border-inline-start: 0.8pt solid var(--kd-ink);
+}
+
+.rp-findings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2.4mm;
+}
+.rp-findings li {
+  display: flex;
+  gap: 3mm;
+  font-size: 9pt;
+  line-height: 1.5;
+}
+.rp-fn {
+  flex: none;
+  font-weight: 700;
+  color: var(--kd-gold);
+  width: 5mm;
+}
+.rp-note {
+  margin-top: auto;
+  padding: 3.5mm 4mm;
+  border-radius: 2mm;
+  background: var(--kd-sky-15, #eff5f7);
+  border-inline-start: 1.2mm solid var(--kd-sky, #93bbca);
+  font-size: 8pt;
+  color: var(--kd-ink-80);
+}
+.rp-note b {
+  color: var(--kd-ink);
+}
+.rp-note p {
+  margin: 1mm 0 0;
+}
+.rp-note-green {
+  margin-top: 5mm;
+  background: #f1f4ee;
+  border-inline-start-color: var(--kd-green);
+}
+
+.rp-callouts {
+  margin-top: auto;
+  padding-bottom: 1.5mm; /* inline numerals overhang the line box in Firefox */
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4mm;
+}
+.rp-callouts > div {
+  border-top: 0.8pt solid var(--kd-ink);
+  padding-top: 2.5mm;
+  display: flex;
+  flex-direction: column;
+  font-size: 7.8pt;
+  color: var(--kd-ink-80);
+}
+.rp-callouts b {
+  font-size: 18pt;
+  font-weight: 600;
+  color: var(--kd-ink);
+  line-height: 1.2;
+}
+.rp-callouts small {
+  font-size: 7.5pt;
+  color: var(--kd-ink-60);
+}
+
+/* ---------------------------------------------------------------- bench */
+.rp-bench {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8mm;
+}
+.rp-bench-row {
+  display: grid;
+  grid-template-columns: 30mm 1fr 14mm;
+  align-items: center;
+  gap: 2mm;
+  margin-bottom: 2.2mm;
+  font-size: 8pt;
+}
+.rp-bench-label {
+  color: var(--kd-ink-80);
+}
+.rp-bench-track {
+  position: relative;
+  height: 4.2mm;
+  background: var(--kd-ink-5);
+  border-radius: 1mm;
+}
+.rp-bench-track i {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: inherit;
+}
+.rp-bench-track b {
+  position: absolute;
+  top: -1mm;
+  bottom: -1mm;
+  width: 0;
+  border-inline-start: 1.4pt solid var(--kd-ink);
+}
+.rp-bench-val {
+  text-align: end;
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- escalation */
+.rp-ladder {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8mm;
+}
+.rp-ladder-head {
+  margin: 0 0 2mm;
+  font-weight: 600;
+  font-size: 8.5pt;
+}
+.rp-ladder-row {
+  display: grid;
+  grid-template-columns: 17mm 1fr 12mm;
+  align-items: center;
+  gap: 2mm;
+  margin-bottom: 2mm;
+  font-size: 8pt;
+}
+.rp-ladder-row .rp-bar {
+  width: 100%;
+  margin: 0;
+}
+.rp-ladder-n {
+  text-align: end;
+  font-weight: 600;
+}
+.rp-lvl-1 {
+  background: var(--kd-gold-50, #dacab2) !important;
+}
+.rp-lvl-2 {
+  background: var(--kd-gold) !important;
+}
+.rp-lvl-3 {
+  background: #b0705f !important;
+}
+.rp-lvl-4 {
+  background: var(--kd-fail) !important;
+}
+.rp-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8mm;
+}
+.rp-two-top {
+  align-items: start;
+}
+.rp-rate {
+  display: grid;
+  grid-template-columns: 34mm 1fr 13mm 11mm;
+  align-items: center;
+  gap: 2mm;
+  margin-bottom: 2mm;
+  font-size: 8pt;
+}
+.rp-rate .rp-bar {
+  width: 100%;
+  margin: 0;
+}
+.rp-rate-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-rate-v {
+  text-align: end;
+  font-weight: 600;
+}
+.rp-rate-n {
+  text-align: end;
+  font-size: 7.4pt;
+}
+
+/* ---------------------------------------------------------------- channels */
+.rp-stack {
+  display: flex;
+  height: 5mm;
+  border-radius: 1.2mm;
+  overflow: hidden;
+  margin-bottom: 3mm;
+}
+.rp-stack i + i {
+  border-inline-start: 0.8pt solid #fff;
+}
+.rp-stack-legend {
+  display: flex;
+  align-items: center;
+  gap: 1mm;
+  font-size: 8.2pt;
+  margin-bottom: 1.6mm;
+}
+
+/* ---------------------------------------------------------------- hours */
+.rp-heat {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0.6mm;
+  margin-top: 5mm;
+  table-layout: fixed;
+  font-size: 6.4pt;
+}
+.rp-heat th {
+  font-weight: 600;
+  color: var(--kd-ink-60);
+  text-align: center;
+}
+.rp-heat thead th:first-child,
+.rp-heat tbody th,
+.rp-heat tfoot th {
+  width: 12mm;
+  text-align: start;
+  white-space: nowrap;
+}
+.rp-heat td {
+  height: 7.2mm;
+  text-align: center;
+  border-radius: 0.8mm;
+  background: rgb(181 150 102 / var(--a, 0));
+  box-shadow: inset 0 0 0 0.4pt rgb(76 79 83 / 0.06);
+}
+.rp-heat td.rp-peak {
+  box-shadow: inset 0 0 0 1.2pt var(--kd-ink);
+  font-weight: 700;
+}
+.rp-heat tfoot td {
+  height: 14mm;
+  background: none;
+  box-shadow: none;
+  vertical-align: bottom;
+}
+.rp-heat tfoot th {
+  vertical-align: bottom;
+  font-size: 6.6pt;
+  line-height: 1.2;
+  white-space: normal;
+}
+.rp-col {
+  display: flex;
+  align-items: flex-end;
+  height: 13mm;
+}
+.rp-col i {
+  width: 100%;
+  background: var(--kd-gold);
+  border-radius: 0.6mm 0.6mm 0 0;
+}
+
+/* ---------------------------------------------------------------- method */
+.rp-defs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2mm;
+  font-size: 8.3pt;
+  color: var(--kd-ink-80);
+}
+.rp-src {
+  margin: 6mm 0 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1.5mm 4mm;
+  font-size: 8pt;
+}
+.rp-src dt {
+  color: var(--kd-ink-60);
+  font-weight: 600;
+}
+.rp-src dd {
+  margin: 0;
+}
+
+/* contractors: names need room in both languages */
+.rp-contr .rp-name {
+  min-width: 50mm;
+  max-width: 58mm;
+}
+.rp-contr .rp-barcol-wide {
+  width: 40mm;
+}
+.rp-contr .rp-barcol-wide .rp-bar {
+  width: 25mm;
+}

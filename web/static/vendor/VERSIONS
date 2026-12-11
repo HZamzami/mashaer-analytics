@@ -1,0 +1,7 @@
+# Vendored front-end libraries (sha256  file  source). Refresh by re-downloading and updating this list.
+e209dda5c8235479f3166defc7750e1dbcd5a5c1808b7792fc2e6733768fb447  htmx.min.js  https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js
+b600e363d99d95444db54acbfb2deffec9ae792aa99a09229bcda078e5b55643  alpine.min.js  https://unpkg.com/alpinejs@3.14.8/dist/cdn.min.js
+be9633c4d870e26fb37f1cfe5c5a77181667114003ea16207ac7850d8da8add1  maplibre-gl.js  https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js
+576b085fdd9487a65a19215328c1e086c07ce5bf6da09b666b3806d3d008dae9  maplibre-gl.css  https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css
+e84270bd0cd5bdf60fefc26d00c2a391cb2e81f4d26a7a9ee16185a54773a3cf  echarts.min.js  https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js
+142f4fc31b4911887bacfea4df1813df67be28dfcb4c56e3f8f576f2e6fdf5d2  mapbox-gl-rtl-text.min.js  https://unpkg.com/@mapbox/mapbox-gl-rtl-text@0.2.3/mapbox-gl-rtl-text.min.js

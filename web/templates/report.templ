@@ -1,0 +1,809 @@
+package templates
+
+import "github.com/HZamzami/mashaer-analytics/internal/models"
+
+// Report is the printable A4 report. Every .rp-page is exactly one sheet;
+// /report.pdf prints this page with headless Chromium.
+templ Report(vm ReportVM) {
+	<!DOCTYPE html>
+	<html lang={ vm.Lang } dir={ Dir(vm.Lang) }>
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ RT(vm.Lang, "title") } · { RT(vm.Lang, "subtitle") }</title>
+			<link rel="icon" type="image/png" href="/static/img/favicon.png"/>
+			<link rel="stylesheet" href="/static/css/tokens.css"/>
+			<link rel="stylesheet" href="/static/vendor/maplibre-gl.css"/>
+			<link rel="stylesheet" href="/static/css/app.min.css"/>
+			<script src="/static/vendor/maplibre-gl.js" defer></script>
+			<script src="/static/js/report.js" defer></script>
+		</head>
+		<body class="rp" data-lang={ vm.Lang } data-query={ vm.Query } data-generated={ vm.Generated.Format("2006-01-02T15:04:05") }>
+			@rpCover(vm)
+			for _, s := range vm.Sections {
+				switch s {
+					case "summary":
+						@rpSummary(vm)
+					case "season":
+						@rpSeason(vm)
+					case "geo":
+						@rpGeo(vm)
+					case "blocks":
+						@rpBlocks(vm)
+					case "cats":
+						@rpCats(vm)
+					case "contractors":
+						@rpContractors(vm)
+					case "bench":
+						@rpBench(vm)
+					case "esc":
+						@rpEsc(vm)
+					case "channels":
+						@rpChannels(vm)
+					case "hours":
+						@rpHours(vm)
+					case "slow":
+						@rpSlow(vm)
+					case "method":
+						@rpMethod(vm)
+				}
+			}
+		</body>
+	</html>
+}
+
+// rpPage is one A4 sheet with the running header and footer.
+templ rpPage(vm ReportVM, id string) {
+	<section class="rp-page" id={ "rp-" + id }>
+		<header class="rp-head">
+			<img src="/static/img/kidana-logo.png" alt="Kidana" class="rp-head-logo"/>
+			<span class="rp-head-title">{ RT(vm.Lang, "title") }</span>
+			<span class="rp-head-scope">
+				if len(vm.Scope) == 0 {
+					{ RT(vm.Lang, "scope.all") }
+				} else {
+					for i, s := range vm.Scope {
+						if i > 0 {
+							<span class="rp-dot" aria-hidden="true">·</span>
+						}
+						{ s }
+					}
+				}
+			</span>
+		</header>
+		<div class="rp-body">
+			{ children... }
+		</div>
+		<footer class="rp-foot">
+			<span>{ RT(vm.Lang, "internal") } · <span class="num">{ vm.Generated.Format("02/01/2006 15:04") }</span></span>
+			<span>{ RT(vm.Lang, "page") } <b class="num" data-page>–</b> { RT(vm.Lang, "of") } <b class="num" data-pages>–</b></span>
+		</footer>
+	</section>
+}
+
+templ rpOpener(vm ReportVM, n int, section string, lede string) {
+	<div class="rp-kicker"><span class="num">{ Num2(n) }</span><i aria-hidden="true"></i>{ RT(vm.Lang, "s."+section) }</div>
+	<h2 class="rp-title">{ ActionTitle(vm, section) }</h2>
+	if lede != "" {
+		<p class="rp-lede">{ lede }</p>
+	}
+}
+
+// ------------------------------------------------------------------ cover
+
+templ rpCover(vm ReportVM) {
+	{{ k := vm.R.KPIs }}
+	<section class="rp-page rp-cover" id="rp-cover">
+		<div class="rp-cover-top">
+			<img src="/static/img/kidana-logo.png" alt="كدانة — Kidana" class="rp-cover-logo"/>
+			<span class="rp-cover-tag">{ RT(vm.Lang, "internal") }</span>
+		</div>
+		<div class="rp-cover-body">
+			<p class="rp-cover-kicker">{ RT(vm.Lang, "subtitle") }</p>
+			<h1 class="rp-cover-title">{ RT(vm.Lang, "title") }</h1>
+			<dl class="rp-cover-meta">
+				<div>
+					<dt>{ RT(vm.Lang, "scope") }</dt>
+					<dd>
+						if len(vm.Scope) == 0 {
+							{ RT(vm.Lang, "scope.all") }
+						} else {
+							<span class="rp-chips">
+								for _, s := range vm.Scope {
+									<span class="rp-chip">{ s }</span>
+								}
+							</span>
+						}
+					</dd>
+				</div>
+				<div>
+					<dt>{ RT(vm.Lang, "period") }</dt>
+					<dd><span class="num">{ DateRange(vm.R.FirstDay, vm.R.LastDay) }</span></dd>
+				</div>
+				<div>
+					<dt>{ RT(vm.Lang, "generated") }</dt>
+					<dd>
+						<span class="num">{ vm.Generated.Format("02/01/2006") }</span>
+						<span class="rp-hijri" data-hijri-date={ vm.Generated.Format("2006-01-02") }></span>
+					</dd>
+				</div>
+			</dl>
+		</div>
+		<div class="rp-cover-stats">
+			<div>
+				<span class="rp-stat-label">{ T(vm.Lang, "kpi.requests") }</span>
+				<span class="rp-stat-value num">{ Int(k.Total) }</span>
+				<span class="rp-stat-sub">{ PerDay(vm.Lang, k.DailyAvg) }</span>
+			</div>
+			<div>
+				<span class="rp-stat-label">{ T(vm.Lang, "kpi.p1") }</span>
+				<span class="rp-stat-value num">{ Int(k.P1) }</span>
+				<span class="rp-stat-sub"><span class="num">{ Pct(k.P1Pct()) }</span></span>
+			</div>
+			<div>
+				<span class="rp-stat-label">{ RT(vm.Lang, "resp.med") }</span>
+				<span class="rp-stat-value"><span class="num">{ SpanNum(k.MedianResponseMin) }</span><small>{ SpanUnitLong(vm.Lang, k.MedianResponseMin) }</small></span>
+				<span class="rp-stat-sub"><span class="num">{ PctP(k.ResponseWithinPct) }</span> { RT(vm.Lang, "within") }</span>
+			</div>
+			<div>
+				<span class="rp-stat-label">{ T(vm.Lang, "kpi.escalation") }</span>
+				<span class="rp-stat-value num">{ Pct(k.EscalationPct) }</span>
+				<span class="rp-stat-sub">{ RT(vm.Lang, "esc.ladder") }</span>
+			</div>
+		</div>
+		<figure class="rp-cover-map rp-map" data-map="overview" data-view={ SiteViewJSON(vm.R.Filter.Site) }></figure>
+		<div class="rp-cover-foot">
+			<span>
+				if src := vm.R.Quality.Source; src != "" {
+					{ RT(vm.Lang, "source") }: <span dir="auto">{ src }</span>
+				}
+			</span>
+			<span>{ RT(vm.Lang, "map.note") }</span>
+		</div>
+	</section>
+}
+
+// ------------------------------------------------------------------ summary
+
+templ rpSummary(vm ReportVM) {
+	{{ k := vm.R.KPIs }}
+	@rpPage(vm, "summary") {
+		<div class="rp-kicker"><span class="num">{ Num2(vm.Num("summary")) }</span><i aria-hidden="true"></i>{ RT(vm.Lang, "s.summary") }</div>
+		<h2 class="rp-title">
+			if k.Total > 0 {
+				if vm.Lang == "en" {
+					{ Int(k.Total) } requests · median response { SpanTextLong(vm.Lang, k.MedianResponseMin) } · { PctP(k.ResponseWithinPct) } within target
+				} else {
+					{ Int(k.Total) } بلاغًا · وسيط الاستجابة { SpanTextLong(vm.Lang, k.MedianResponseMin) } · { PctP(k.ResponseWithinPct) } في حدود المستهدف
+				}
+			} else {
+				{ RT(vm.Lang, "none") }
+			}
+		</h2>
+		<div class="rp-kpis">
+			@rpKPI(T(vm.Lang, "kpi.requests"), Int(k.Total), "", PerDay(vm.Lang, k.DailyAvg), "gold")
+			@rpKPI(T(vm.Lang, "kpi.p1"), Int(k.P1), "", Pct(k.P1Pct())+" "+T(vm.Lang, "kpi.p1.sub"), "fail")
+			@rpKPI(T(vm.Lang, "kpi.escalation"), Pct(k.EscalationPct), "", T(vm.Lang, "kpi.lifespan")+" "+SpanTextLong(vm.Lang, k.AvgLifespanMin), "gold-50")
+			@rpKPITime(vm, T(vm.Lang, "kpi.response"), k.MedianResponseMin, k.ResponseWithinPct, k.TargetResponseMin, k.AvgResponseMin, k.KidanaMedianResponseMin, k.ExternalMedianResponseMin, "sky")
+			@rpKPITime(vm, T(vm.Lang, "kpi.resolution"), k.MedianResolutionMin, k.ResolutionWithinPct, k.TargetResolutionMin, k.AvgResolutionMin, k.KidanaMedianResolutionMin, k.ExternalMedianResolutionMin, "green")
+			<div class="rp-kpi">
+				<span class="rp-kpi-label"><i class="kpi-dot bg-green"></i>{ T(vm.Lang, "kpi.satisfaction") }</span>
+				<span class="rp-kpi-value num">{ Pct(k.CSATPct) }</span>
+				<span class="rp-kpi-sub">{ T(vm.Lang, "kpi.ces") } <span class="num">{ Pct(k.CESPct) }</span> · { T(vm.Lang, "kpi.speed") } <span class="num">{ Pct(k.SpeedPct) }</span></span>
+				if k.IsBenchmark {
+					<span class="rp-kpi-note">{ T(vm.Lang, "kpi.benchmark") }: { T(vm.Lang, "kpi.benchmark.hint") }</span>
+				} else {
+					<span class="rp-kpi-note">@Count(vm.Lang, k.SurveyN, "n.survey", "")</span>
+				}
+			</div>
+		</div>
+		if len(vm.Findings) > 0 {
+			<h3 class="rp-h3">{ RT(vm.Lang, "findings") }</h3>
+			<ol class="rp-findings">
+				for i, f := range vm.Findings {
+					<li><span class="rp-fn num">{ Num2(i + 1) }</span><span dir="auto">{ f }</span></li>
+				}
+			</ol>
+		}
+		<aside class="rp-note">
+			<b>{ RT(vm.Lang, "howto") }</b>
+			<p>{ RT(vm.Lang, "howto.body") }</p>
+		</aside>
+	}
+}
+
+templ rpKPI(label, value, unit, sub, dot string) {
+	<div class="rp-kpi">
+		<span class="rp-kpi-label"><i class={ "kpi-dot bg-" + dot }></i>{ label }</span>
+		<span class="rp-kpi-value num">{ value }</span>
+		<span class="rp-kpi-sub">{ sub }</span>
+	</div>
+}
+
+templ rpKPITime(vm ReportVM, label string, med, within *float64, target float64, mean, kidana, external *float64, dot string) {
+	<div class="rp-kpi">
+		<span class="rp-kpi-label"><i class={ "kpi-dot bg-" + dot }></i>{ label }</span>
+		<span class="rp-kpi-value"><span class="num">{ SpanNum(med) }</span><small>{ SpanUnitLong(vm.Lang, med) }</small></span>
+		if within != nil {
+			<span class="rp-kpi-sub">
+				<b class={ "num", templ.KV("text-fail", Under(within)), templ.KV("text-green", !Under(within)) }>{ PctP(within) }</b>
+				{ RT(vm.Lang, "within") } <span class="text-ink-60">(≤ { SpanTextLong(vm.Lang, &target) })</span>
+			</span>
+			<span class="rp-meter"><i style={ "width:" + BarP(within) } class={ templ.KV("bg-fail", Under(within)), templ.KV("bg-green", !Under(within)) }></i><b style="inset-inline-start:50%"></b></span>
+		}
+		<span class="rp-kpi-sub text-ink-60">
+			{ T(vm.Lang, "kpi.kidana") } { SpanTextLong(vm.Lang, kidana) } · { T(vm.Lang, "kpi.external") } { SpanTextLong(vm.Lang, external) } · { RT(vm.Lang, "mean") } { SpanTextLong(vm.Lang, mean) }
+		</span>
+	</div>
+}
+
+// ------------------------------------------------------------------ season
+
+templ rpSeason(vm ReportVM) {
+	@rpPage(vm, "season") {
+		@rpOpener(vm, vm.Num("season"), "season", "")
+		<figure class="rp-figure">
+			@TimelineSVG(vm)
+			<figcaption class="rp-legend">
+				<span><i class="rp-sw bg-gold"></i>{ T(vm.Lang, "kpi.requests") }</span>
+				<span><i class="rp-sw bg-fail"></i>{ T(vm.Lang, "kpi.p1") }</span>
+				<span><i class="rp-sw rp-sw-dash"></i>{ T(vm.Lang, "ch.arafah") } · { T(vm.Lang, "ch.arafah.hijri") }</span>
+			</figcaption>
+		</figure>
+		<h3 class="rp-h3">{ RT(vm.Lang, "m.phases") }</h3>
+		<table class="rp-table">
+			<thead>
+				<tr>
+					<th>{ RT(vm.Lang, "col.phase") }</th>
+					<th class="n">{ RT(vm.Lang, "col.count") }</th>
+					<th class="n">{ RT(vm.Lang, "col.days") }</th>
+					<th class="n">{ RT(vm.Lang, "col.perday") }</th>
+					<th class="n">{ RT(vm.Lang, "col.p1pct") }</th>
+					<th class="n">{ RT(vm.Lang, "resp.med") }</th>
+					<th class="n">{ RT(vm.Lang, "col.within") }</th>
+					<th class="n">{ RT(vm.Lang, "res.med") }</th>
+					<th class="n">{ RT(vm.Lang, "col.esc") }</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, p := range vm.R.Phases {
+					<tr>
+						<td><i class={ "rp-sw", phaseSw(p.Period) }></i>{ PeriodLabel(vm.Lang, p.Period) }</td>
+						<td class="n"><span class="num">{ Int(p.Count) }</span></td>
+						<td class="n"><span class="num">{ Int(p.Days) }</span></td>
+						<td class="n"><span class="num">{ Dec(p.PerDay, 0) }</span></td>
+						<td class="n"><span class="num">{ Pct(p.P1Pct) }</span></td>
+						<td class="n"><span class="qty">{ SpanText(vm.Lang, p.RespMedian) }</span></td>
+						<td class={ "n", templ.KV("text-fail", Under(p.RespWithin)) }><span class="num">{ PctP(p.RespWithin) }</span></td>
+						<td class="n"><span class="qty">{ SpanText(vm.Lang, p.ResMedian) }</span></td>
+						<td class="n"><span class="num">{ Pct(p.EscPct) }</span></td>
+					</tr>
+				}
+			</tbody>
+		</table>
+		<div class="rp-callouts">
+			<div><span class="num">{ DMY(vm.R.PeakDay.Date) }</span><b class="num">{ Int(vm.R.PeakDay.Count) }</b><small>{ RT(vm.Lang, "col.count") } · { RT(vm.Lang, "col.p1") } <span class="num">{ Int(vm.R.PeakDay.P1) }</span></small></div>
+			<div><span>{ RT(vm.Lang, "period") }</span><b class="num">{ Int(DaysIn(vm.R.FirstDay, vm.R.LastDay)) }</b><small>{ UnitNoun(vm.Lang, DaysIn(vm.R.FirstDay, vm.R.LastDay), "n.day") }</small></div>
+			<div><span>{ T(vm.Lang, "kpi.requests") }</span><b class="num">{ Dec(vm.R.KPIs.DailyAvg, 0) }</b><small>{ UnitNoun(vm.Lang, RoundInt(vm.R.KPIs.DailyAvg), "n.request") }{ Pick(vm.Lang, " يوميًا", " per day") }</small></div>
+		</div>
+	}
+}
+
+func phaseSw(p string) string {
+	switch p {
+	case models.PeriodReadiness:
+		return "bg-green"
+	case models.PeriodOperation:
+		return "bg-gold"
+	}
+	return "bg-ink-30"
+}
+
+// ------------------------------------------------------------------ geography
+
+templ rpGeo(vm ReportVM) {
+	@rpPage(vm, "geo") {
+		@rpOpener(vm, vm.Num("geo"), "geo", RT(vm.Lang, "geo.lede"))
+		<div class="rp-minimaps">
+			for _, s := range vm.R.Sites {
+				<figure>
+					<div class="rp-map rp-minimap" data-map="site" data-site={ s.Site } data-view={ SiteViewJSON(s.Site) }></div>
+					<figcaption><b>{ SiteLabel(vm.Lang, s.Site) }</b> <span class="num">{ Int(s.Count) }</span> · <span class="num">{ Pct(s.Share) }</span></figcaption>
+				</figure>
+			}
+		</div>
+		<div class="rp-legend rp-legend-ramp"><span>{ T(vm.Lang, "lg.low") }</span><i class="rp-ramp"></i><span>{ T(vm.Lang, "lg.high") }</span><span class="text-ink-60">{ T(vm.Lang, "map.blocks") } · { T(vm.Lang, "map.blocks.density") }</span></div>
+		<table class="rp-table">
+			<thead>
+				<tr>
+					<th>{ RT(vm.Lang, "col.site") }</th>
+					<th class="n">{ RT(vm.Lang, "col.count") }</th>
+					<th class="rp-barcol">{ RT(vm.Lang, "col.share") }</th>
+					<th class="n">{ RT(vm.Lang, "col.p1") }</th>
+					<th class="n">{ RT(vm.Lang, "resp.med") }</th>
+					<th class="n">{ RT(vm.Lang, "col.within") }</th>
+					<th class="n">{ RT(vm.Lang, "col.esc") }</th>
+					<th>{ RT(vm.Lang, "col.top") }</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, s := range vm.R.Sites {
+					<tr>
+						<td><b>{ SiteLabel(vm.Lang, s.Site) }</b></td>
+						<td class="n"><span class="num">{ Int(s.Count) }</span></td>
+						<td class="rp-barcol"><span class="rp-bar"><i style={ "width:" + BarPct(float64(s.Count), float64(SiteMax(vm.R))) }></i></span><span class="num">{ Pct(s.Share) }</span></td>
+						<td class="n"><span class="num">{ Int(s.P1) }</span></td>
+						<td class="n"><span class="qty">{ SpanText(vm.Lang, s.RespMed) }</span></td>
+						<td class={ "n", templ.KV("text-fail", Under(s.RespWithin)) }><span class="num">{ PctP(s.RespWithin) }</span></td>
+						<td class="n"><span class="num">{ Pct(s.EscPct) }</span></td>
+						<td><bdi>{ Pick(vm.Lang, s.TopAR, s.TopEN) }</bdi></td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	}
+}
+
+// ------------------------------------------------------------------ blocks
+
+templ rpBlocks(vm ReportVM) {
+	@rpPage(vm, "blocks") {
+		@rpOpener(vm, vm.Num("blocks"), "blocks", RT(vm.Lang, "blocks.lede"))
+		<figure class="rp-map rp-map-wide" data-map="pins" data-pins={ MapPins(vm) }></figure>
+		<table class="rp-table rp-table-tight">
+			<thead>
+				<tr>
+					<th class="c">{ RT(vm.Lang, "rank") }</th>
+					<th>{ RT(vm.Lang, "col.block") }</th>
+					<th>{ RT(vm.Lang, "col.site") }</th>
+					<th class="n">{ RT(vm.Lang, "col.count") }</th>
+					<th class="n">{ RT(vm.Lang, "col.p1") }</th>
+					<th class="n">{ RT(vm.Lang, "resp.med") }</th>
+					<th class="n">{ RT(vm.Lang, "col.within") }</th>
+					<th class="n">{ RT(vm.Lang, "col.esc") }</th>
+					<th>{ RT(vm.Lang, "col.top") }</th>
+				</tr>
+			</thead>
+			<tbody>
+				for i, b := range vm.R.Blocks {
+					<tr>
+						<td class="c"><span class="rp-rank num">{ Int(i + 1) }</span></td>
+						<td><b dir="auto">{ b.Block }</b></td>
+						<td>{ SiteLabel(vm.Lang, b.Site) }</td>
+						<td class="n"><span class="num">{ Int(b.Count) }</span></td>
+						<td class="n"><span class="num">{ Int(b.P1) }</span></td>
+						<td class="n"><span class="qty">{ SpanText(vm.Lang, b.RespMed) }</span></td>
+						<td class={ "n", templ.KV("text-fail", Under(b.RespWithin)) }><span class="num">{ PctP(b.RespWithin) }</span></td>
+						<td class="n"><span class="num">{ Pct(b.EscPct) }</span></td>
+						<td class="rp-clip"><bdi>{ Pick(vm.Lang, b.TopAR, b.TopEN) }</bdi></td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	}
+}
+
+// ------------------------------------------------------------------ categories
+
+templ rpCats(vm ReportVM) {
+	@rpPage(vm, "cats") {
+		@rpOpener(vm, vm.Num("cats"), "cats", RT(vm.Lang, "cats.lede"))
+		<table class="rp-table rp-pareto">
+			<thead>
+				<tr>
+					<th class="c">{ RT(vm.Lang, "rank") }</th>
+					<th>{ RT(vm.Lang, "col.system") }</th>
+					<th class="rp-barcol-wide">{ RT(vm.Lang, "col.count") }</th>
+					<th class="n">{ RT(vm.Lang, "col.share") }</th>
+					<th class="n">{ RT(vm.Lang, "col.cum") }</th>
+					<th class="n">{ RT(vm.Lang, "col.p1pct") }</th>
+					<th class="n">{ RT(vm.Lang, "res.med") }</th>
+				</tr>
+			</thead>
+			<tbody>
+				{{ vital := VitalFew(vm.R) }}
+				for i, c := range vm.R.Categories {
+					<tr class={ templ.KV("rp-cut", i+1 == vital) }>
+						<td class="c"><span class={ "rp-rank num", templ.KV("rp-rank-muted", vital > 0 && i+1 > vital) }>{ Int(i + 1) }</span></td>
+						<td><b dir="auto">{ Pick(vm.Lang, c.AR, c.EN) }</b></td>
+						<td class="rp-barcol-wide">
+							<span class="rp-bar rp-bar-lg"><i style={ "width:" + BarPct(float64(c.Count), float64(CatMax(vm.R))) } class={ templ.KV("rp-bar-muted", vital > 0 && i+1 > vital) }></i></span>
+							<span class="num">{ Int(c.Count) }</span>
+						</td>
+						<td class="n"><span class="num">{ Pct(c.Share) }</span></td>
+						<td class="n"><b class="num">{ Pct(c.CumPct) }</b></td>
+						<td class="n"><span class="num">{ Pct(c.P1Pct) }</span></td>
+						<td class="n"><span class="qty">{ SpanText(vm.Lang, c.ResMed) }</span></td>
+					</tr>
+				}
+			</tbody>
+		</table>
+		if vital > 0 {
+			<p class="rp-foot-note"><i class="rp-sw rp-sw-dash"></i>{ RT(vm.Lang, "vital") }: <span class="num">{ Int(vital) }</span></p>
+		}
+	}
+}
+
+// ------------------------------------------------------------------ contractors
+
+templ rpContractors(vm ReportVM) {
+	{{ tgt := vm.R.KPIs.TargetResponseMin }}
+	@rpPage(vm, "contractors") {
+		@rpOpener(vm, vm.Num("contractors"), "contractors", sprintf(RT(vm.Lang, "contr.lede"), SpanTextLong(vm.Lang, &tgt)))
+		<table class="rp-table rp-table-tight rp-contr">
+			<thead>
+				<tr>
+					<th>{ RT(vm.Lang, "col.contractor") }</th>
+					<th class="n">{ RT(vm.Lang, "col.count") }</th>
+					<th class="rp-barcol-wide">{ RT(vm.Lang, "resp.within") }</th>
+					<th class="n">{ RT(vm.Lang, "resp.med") }</th>
+					<th class="n">{ RT(vm.Lang, "res.within") }</th>
+					<th class="n">{ RT(vm.Lang, "res.med") }</th>
+					<th class="n">{ RT(vm.Lang, "col.esc") }</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, c := range vm.R.Contractors {
+					<tr>
+						<td class="rp-name"><bdi>{ c.Name }</bdi></td>
+						<td class="n"><span class="num">{ Int(c.Count) }</span></td>
+						<td class="rp-barcol-wide">
+							<span class="rp-bar rp-bar-lg rp-bar-half"><i style={ "width:" + BarP(c.RespWithin) } class={ templ.KV("rp-bar-fail", Under(c.RespWithin)) }></i></span>
+							<span class={ "num", templ.KV("text-fail", Under(c.RespWithin)) }>{ PctP(c.RespWithin) }</span>
+						</td>
+						<td class="n"><span class="qty">{ SpanText(vm.Lang, c.RespMed) }</span></td>
+						<td class={ "n", templ.KV("text-fail", Under(c.ResWithin)) }><span class="num">{ PctP(c.ResWithin) }</span></td>
+						<td class="n"><span class="qty">{ SpanText(vm.Lang, c.ResMed) }</span></td>
+						<td class="n"><span class="num">{ Pct(c.EscPct) }</span></td>
+					</tr>
+				}
+			</tbody>
+		</table>
+		<p class="rp-foot-note">
+			<i class="rp-sw bg-gold"></i>{ T(vm.Lang, "ch.under") }
+			<i class="rp-sw bg-fail ms-3"></i>{ T(vm.Lang, "ch.over") }
+			<i class="rp-sw rp-sw-dash ms-3"></i>50%
+		</p>
+	}
+}
+
+// ------------------------------------------------------------------ benchmark
+
+templ rpBench(vm ReportVM) {
+	@rpPage(vm, "bench") {
+		@rpOpener(vm, vm.Num("bench"), "bench", RT(vm.Lang, "bench.lede"))
+		<div class="rp-bench">
+			for _, res := range []bool{false, true} {
+				<div>
+					<h3 class="rp-h3">
+						if res {
+							{ T(vm.Lang, "ch.avgRes") }
+						} else {
+							{ T(vm.Lang, "ch.avgResp") }
+						}
+					</h3>
+					{{ mx := BenchMax(vm.R, res) }}
+					for _, p := range vm.R.Charts.Phases {
+						{{ a, b := p.ResponseMin, p.BenchmarkResponseMin }}
+						if res {
+							{{ a, b = p.ResolutionMin, p.BenchmarkResolutionMin }}
+						}
+						<div class="rp-bench-row">
+							<span class="rp-bench-label">{ PartyLabel(vm.Lang, p.Party) } · { PeriodLabel(vm.Lang, p.Period) }</span>
+							<span class="rp-bench-track">
+								<i class={ phaseSw(p.Period) } style={ "width:" + BarPct(FPtr(a), mx) }></i>
+								if b != nil {
+									<b style={ "inset-inline-start:" + BarPct(*b, mx) }></b>
+								}
+							</span>
+							<span class="rp-bench-val qty">{ SpanText(vm.Lang, a) }</span>
+						</div>
+					}
+				</div>
+			}
+		</div>
+		<p class="rp-foot-note">
+			<i class="rp-sw bg-green"></i>{ PeriodLabel(vm.Lang, models.PeriodReadiness) }
+			<i class="rp-sw bg-gold ms-3"></i>{ PeriodLabel(vm.Lang, models.PeriodOperation) }
+			<i class="rp-sw rp-sw-tick ms-3"></i>{ RT(vm.Lang, "col.bench") }
+		</p>
+		<table class="rp-table">
+			<thead>
+				<tr>
+					<th>{ RT(vm.Lang, "col.party") }</th>
+					<th>{ RT(vm.Lang, "col.phase") }</th>
+					<th class="n">{ RT(vm.Lang, "col.count") }</th>
+					<th class="n">{ RT(vm.Lang, "resp") } · { RT(vm.Lang, "col.actual") }</th>
+					<th class="n">{ RT(vm.Lang, "col.bench") }</th>
+					<th class="n">{ RT(vm.Lang, "col.delta") }</th>
+					<th class="n">{ RT(vm.Lang, "res") } · { RT(vm.Lang, "col.actual") }</th>
+					<th class="n">{ RT(vm.Lang, "col.bench") }</th>
+					<th class="n">{ RT(vm.Lang, "col.delta") }</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, p := range vm.R.Charts.Phases {
+					{{ d1, s1 := Delta(vm.Lang, p.ResponseMin, p.BenchmarkResponseMin) }}
+					{{ d2, s2 := Delta(vm.Lang, p.ResolutionMin, p.BenchmarkResolutionMin) }}
+					<tr>
+						<td>{ PartyLabel(vm.Lang, p.Party) }</td>
+						<td><i class={ "rp-sw", phaseSw(p.Period) }></i>{ PeriodLabel(vm.Lang, p.Period) }</td>
+						<td class="n"><span class="num">{ Int(p.Count) }</span></td>
+						<td class="n"><span class="qty">{ SpanText(vm.Lang, p.ResponseMin) }</span></td>
+						<td class="n"><span class="qty">{ SpanText(vm.Lang, p.BenchmarkResponseMin) }</span></td>
+						<td class={ "n", templ.KV("text-fail", s1), templ.KV("text-green", !s1 && d1 != "—") }><span class="qty">{ d1 }</span></td>
+						<td class="n"><span class="qty">{ SpanText(vm.Lang, p.ResolutionMin) }</span></td>
+						<td class="n"><span class="qty">{ SpanText(vm.Lang, p.BenchmarkResolutionMin) }</span></td>
+						<td class={ "n", templ.KV("text-fail", s2), templ.KV("text-green", !s2 && d2 != "—") }><span class="qty">{ d2 }</span></td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	}
+}
+
+// ------------------------------------------------------------------ escalation
+
+templ rpEsc(vm ReportVM) {
+	@rpPage(vm, "esc") {
+		@rpOpener(vm, vm.Num("esc"), "esc", "")
+		<h3 class="rp-h3">{ RT(vm.Lang, "esc.ladder") }</h3>
+		<div class="rp-ladder">
+			for _, res := range []bool{false, true} {
+				{{ row := vm.R.Ladder.Response }}
+				if res {
+					{{ row = vm.R.Ladder.Resolution }}
+				}
+				<div>
+					<p class="rp-ladder-head">
+						if res {
+							{ RT(vm.Lang, "res") }
+						} else {
+							{ RT(vm.Lang, "resp") }
+						}
+						<span class="text-ink-60">· { RT(vm.Lang, "col.none") } <span class="num">{ Int(row[0]) }</span></span>
+					</p>
+					for lvl := 1; lvl <= 4; lvl++ {
+						<div class="rp-ladder-row">
+							<span class="rp-ladder-lvl">{ RT(vm.Lang, "lvl") } <b class="num">{ Int(lvl) }</b></span>
+							<span class="rp-bar rp-bar-lg"><i class={ "rp-lvl-" + Int(lvl) } style={ "width:" + BarPct(float64(row[lvl]), float64(LadderMax(vm.R.Ladder))) }></i></span>
+							<span class="num rp-ladder-n">{ Int(row[lvl]) }</span>
+						</div>
+					}
+				</div>
+			}
+		</div>
+		<div class="rp-two">
+			@rpRateList(vm, RT(vm.Lang, "esc.bysite"), vm.R.EscBySite, true, true)
+			@rpRateList(vm, RT(vm.Lang, "esc.byparty"), vm.R.EscByParty, true, false)
+		</div>
+	}
+}
+
+// rpRateList: site=true labels rows as sites; party rows (Kidana Assets /
+// External Party) are recognised by key.
+templ rpRateList(vm ReportVM, title string, rows []models.RateRow, esc bool, site bool) {
+	<div>
+		<h3 class="rp-h3">{ title }</h3>
+		{{ mx := RateMax(rows, esc) }}
+		for _, r := range rows {
+			{{ v := r.Share }}
+			if esc {
+				{{ v = r.EscPct }}
+			}
+			<div class="rp-rate">
+				<span class="rp-rate-label" dir="auto">
+					if site {
+						{ SiteLabel(vm.Lang, r.Key) }
+					} else if r.Key == models.TreatKidana || r.Key == models.TreatExternal {
+						{ TreatLabel(vm.Lang, r.Key) }
+					} else {
+						{ RateLabel(vm.Lang, r) }
+					}
+				</span>
+				<span class="rp-bar"><i style={ "width:" + BarPct(v, mx) } class={ templ.KV("rp-bar-fail", esc) }></i></span>
+				<span class="num rp-rate-v">{ Pct(v) }</span>
+				<span class="num rp-rate-n text-ink-60">{ Int(r.Count) }</span>
+			</div>
+		}
+	</div>
+}
+
+// ------------------------------------------------------------------ channels
+
+templ rpChannels(vm ReportVM) {
+	@rpPage(vm, "channels") {
+		@rpOpener(vm, vm.Num("channels"), "channels", "")
+		@rpRateList(vm, RT(vm.Lang, "ch.sources"), vm.R.Sources, false, false)
+		<div class="rp-two">
+			<div>
+				<h3 class="rp-h3">{ RT(vm.Lang, "ch.priority") }</h3>
+				<div class="rp-stack">
+					for _, p := range vm.R.Priority {
+						<i class={ templ.KV("bg-fail", p.Key == "1"), templ.KV("bg-sky", p.Key != "1") } style={ "width:" + BarPct(p.Share, 100) }></i>
+					}
+				</div>
+				for _, p := range vm.R.Priority {
+					<div class="rp-stack-legend">
+						<i class={ "rp-sw", templ.KV("bg-fail", p.Key == "1"), templ.KV("bg-sky", p.Key != "1") }></i>
+						{ PriorityLabel(vm.Lang, atoi(p.Key)) }
+						<span class="num ms-auto">{ Int(p.Count) } · { Pct(p.Share) }</span>
+					</div>
+				}
+			</div>
+			<div>
+				<h3 class="rp-h3">{ RT(vm.Lang, "ch.party") }</h3>
+				<div class="rp-stack">
+					for i, p := range vm.R.EscByParty {
+						<i class={ templ.KV("bg-gold", i == 0), templ.KV("bg-ink-30", i != 0) } style={ "width:" + BarPct(pctOf(p.Count, vm.R.KPIs.Total), 100) }></i>
+					}
+				</div>
+				for i, p := range vm.R.EscByParty {
+					<div class="rp-stack-legend">
+						<i class={ "rp-sw", templ.KV("bg-gold", i == 0), templ.KV("bg-ink-30", i != 0) }></i>
+						{ TreatLabel(vm.Lang, p.Key) }
+						<span class="num ms-auto">{ Int(p.Count) } · { Pct(pctOf(p.Count, vm.R.KPIs.Total)) }</span>
+					</div>
+				}
+			</div>
+		</div>
+	}
+}
+
+// ------------------------------------------------------------------ hours
+
+templ rpHours(vm ReportVM) {
+	{{ g := vm.R.Hours }}
+	{{ tot, tmax := HourTotals(g) }}
+	@rpPage(vm, "hours") {
+		@rpOpener(vm, vm.Num("hours"), "hours", RT(vm.Lang, "hours.lede"))
+		<table class="rp-heat">
+			<thead>
+				<tr>
+					<th></th>
+					for h := 0; h < 24; h++ {
+						<th><span class="num">{ Hour2(h) }</span></th>
+					}
+				</tr>
+			</thead>
+			<tbody>
+				for i, d := range g.Dates {
+					<tr>
+						<th><span class="num">{ DMY(d)[:5] }</span></th>
+						for h := 0; h < 24; h++ {
+							{{ n := g.Counts[i][h] }}
+							<td style={ "--a:" + HeatAlpha(n, g.Max) + ";color:" + HeatInk(n, g.Max) } class={ templ.KV("rp-peak", d == g.Peak.Date && h == g.Peak.Hour) }>
+								if n > 0 {
+									<span class="num">{ Int(n) }</span>
+								}
+							</td>
+						}
+					</tr>
+				}
+			</tbody>
+			<tfoot>
+				<tr>
+					<th>{ RT(vm.Lang, "hours.profile") }</th>
+					for h := 0; h < 24; h++ {
+						<td><span class="rp-col"><i style={ "height:" + BarPct(float64(tot[h]), float64(tmax)) }></i></span></td>
+					}
+				</tr>
+			</tfoot>
+		</table>
+	}
+}
+
+// ------------------------------------------------------------------ slowest
+
+templ rpSlow(vm ReportVM) {
+	@rpPage(vm, "slow") {
+		@rpOpener(vm, vm.Num("slow"), "slow", RT(vm.Lang, "slow.lede"))
+		<table class="rp-table rp-table-tight">
+			<thead>
+				<tr>
+					<th>{ RT(vm.Lang, "col.sr") }</th>
+					<th>{ RT(vm.Lang, "col.opened") }</th>
+					<th>{ RT(vm.Lang, "col.site") }</th>
+					<th>{ RT(vm.Lang, "col.block") }</th>
+					<th>{ RT(vm.Lang, "col.category") }</th>
+					<th>{ RT(vm.Lang, "col.contractor") }</th>
+					<th class="n">{ RT(vm.Lang, "resp") }</th>
+					<th class="n">{ RT(vm.Lang, "res") }</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, s := range vm.R.Slowest {
+					<tr>
+						<td>
+							<span class="num">{ i64(s.SRID) }</span>
+							if s.Priority == 1 {
+								<span class="rp-p1">P1</span>
+							}
+						</td>
+						<td><span class="num">{ DateTime(s.OpenedAt) }</span></td>
+						<td>{ SiteLabel(vm.Lang, s.Site) }</td>
+						<td><bdi>{ s.Block }</bdi></td>
+						<td class="rp-clip"><bdi>{ Pick(vm.Lang, s.CatAR, s.CatEN) }</bdi></td>
+						<td class="rp-clip"><bdi>{ s.Contractor }</bdi></td>
+						<td class="n"><span class="qty">{ SpanText(vm.Lang, SecMin(s.RespSec)) }</span></td>
+						<td class="n"><b class="qty">{ SpanText(vm.Lang, SecMin(s.ResSec)) }</b></td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	}
+}
+
+// ------------------------------------------------------------------ methodology
+
+templ rpMethod(vm ReportVM) {
+	{{ k := vm.R.KPIs }}
+	{{ q := vm.R.Quality }}
+	@rpPage(vm, "method") {
+		<div class="rp-kicker"><span class="num">{ Num2(vm.Num("method")) }</span><i aria-hidden="true"></i>{ RT(vm.Lang, "s.method") }</div>
+		<h2 class="rp-title">{ RT(vm.Lang, "s.method") }</h2>
+		<div class="rp-two rp-two-top">
+			<div>
+				<h3 class="rp-h3">{ RT(vm.Lang, "m.defs") }</h3>
+				<ul class="rp-defs">
+					<li>{ RT(vm.Lang, "m.def.resp") }</li>
+					<li>{ RT(vm.Lang, "m.def.res") }</li>
+					<li>{ RT(vm.Lang, "m.def.median") }</li>
+					<li>{ RT(vm.Lang, "m.def.within") }</li>
+					<li>{ RT(vm.Lang, "m.def.esc") }</li>
+					<li>{ sprintf(RT(vm.Lang, "m.def.targets"), SpanTextLong(vm.Lang, &k.TargetResponseMin), SpanTextLong(vm.Lang, &k.TargetResolutionMin)) }</li>
+					<li>{ ExtremeNote(vm) }</li>
+				</ul>
+				<h3 class="rp-h3">{ RT(vm.Lang, "m.phases") }</h3>
+				<ul class="rp-defs">
+					{{ pb := vm.R.Charts.Phase }}
+					<li><i class="rp-sw bg-ink-30"></i>{ PeriodLabel(vm.Lang, models.PeriodPreparation) }: { RT(vm.Lang, "before") } <span class="num">{ DMY(pb.ReadinessStart) }</span></li>
+					<li><i class="rp-sw bg-green"></i>{ PeriodLabel(vm.Lang, models.PeriodReadiness) }: <span class="num">{ DMY(pb.ReadinessStart) }</span></li>
+					<li><i class="rp-sw bg-gold"></i>{ PeriodLabel(vm.Lang, models.PeriodOperation) }: <span class="num">{ DMY(pb.OperationStart) }</span></li>
+					<li><i class="rp-sw rp-sw-dash"></i>{ T(vm.Lang, "ch.arafah") }: <span class="num">{ DMY(pb.Arafah) }</span></li>
+				</ul>
+			</div>
+			<div>
+				<h3 class="rp-h3">{ RT(vm.Lang, "m.quality") }</h3>
+				<table class="rp-table">
+					<tbody>
+						@rpQRow(RT(vm.Lang, "q.total"), q.Total, q.Total, false)
+						@rpQRow(RT(vm.Lang, "q.unmapped"), q.Unmapped, q.Total, true)
+						@rpQRow(RT(vm.Lang, "q.noresp"), q.NoResponse, q.Total, true)
+						@rpQRow(RT(vm.Lang, "q.nores"), q.NoResolution, q.Total, true)
+						@rpQRow(RT(vm.Lang, "q.noblock"), q.NoBlock, q.Total, true)
+					</tbody>
+				</table>
+				<p class="rp-small">{ RT(vm.Lang, "q.note") }</p>
+				<aside class="rp-note rp-note-green">
+					<b>{ RT(vm.Lang, "internal") }</b>
+					<p>{ RT(vm.Lang, "q.privacy") }</p>
+				</aside>
+				<dl class="rp-src">
+					if q.Source != "" {
+						<dt>{ RT(vm.Lang, "source") }</dt>
+						<dd dir="auto">{ q.Source }</dd>
+					}
+					if q.ImportedAt != "" {
+						<dt>{ T(vm.Lang, "app.updated") }</dt>
+						<dd class="num">{ DateTime(q.ImportedAt) }</dd>
+					}
+					<dt>{ RT(vm.Lang, "generated") }</dt>
+					<dd><span class="num">{ vm.Generated.Format("02/01/2006 15:04") }</span> <span class="rp-hijri" data-hijri-date={ vm.Generated.Format("2006-01-02") }></span></dd>
+				</dl>
+			</div>
+		</div>
+	}
+}
+
+templ rpQRow(label string, n, total int, pct bool) {
+	<tr>
+		<td>{ label }</td>
+		<td class="n"><b class="num">{ Int(n) }</b></td>
+		<td class="n text-ink-60">
+			if pct {
+				<span class="num">{ Pct(pctOf(n, total)) }</span>
+			}
+		</td>
+	</tr>
+}

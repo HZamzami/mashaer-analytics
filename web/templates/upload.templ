@@ -1,0 +1,124 @@
+package templates
+
+// UploadDialog is the drag-and-drop import dialog (workbook and/or survey).
+templ UploadDialog(lang string) {
+	<div
+		class="fixed inset-0 z-[70] flex items-center justify-center bg-ink/30 p-4"
+		x-data
+		x-show="$store.upload.open"
+		x-on:keydown.escape.window="$store.upload.open = false"
+		x-cloak
+	>
+		<div
+			class="w-full max-w-lg bg-white border border-ink-10 rounded-xl shadow-lg"
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="upload-title"
+			x-on:click.outside="$store.upload.open = false"
+		>
+			<div class="flex items-center gap-3 border-b border-ink-10 px-5 py-4">
+				<h2 id="upload-title" class="text-lg font-semibold">{ T(lang, "up.title") }</h2>
+				<button type="button" class="btn btn-ghost btn-sm ms-auto -me-2" x-on:click="$store.upload.open = false" aria-label={ T(lang, "up.cancel") }>
+					@Icon("x", "h-5 w-5")
+				</button>
+			</div>
+			<form
+				id="upload-form"
+				class="grid gap-4 px-5 py-4"
+				hx-post="/upload"
+				hx-encoding="multipart/form-data"
+				hx-target="#upload-result"
+				hx-swap="innerHTML"
+				hx-indicator="#upload-busy"
+				hx-disabled-elt="find button[type=submit]"
+			>
+				<input type="hidden" name="lang" value={ lang }/>
+				@dropzone(lang, "workbook", T(lang, "up.workbook"), T(lang, "up.workbook.hint"), ".xlsx")
+				@dropzone(lang, "survey", T(lang, "up.survey"), T(lang, "up.survey.hint"), ".csv,.xlsx")
+				<div id="upload-result" aria-live="polite"></div>
+				<div class="flex items-center gap-2">
+					<span id="upload-busy" class="htmx-indicator text-sm text-ink-80">{ T(lang, "up.working") }</span>
+					<button type="button" class="btn btn-ghost ms-auto" x-on:click="$store.upload.open = false">{ T(lang, "up.cancel") }</button>
+					<button type="submit" class="btn btn-gold">
+						@Icon("upload", "h-4 w-4")
+						{ T(lang, "up.submit") }
+					</button>
+				</div>
+			</form>
+		</div>
+	</div>
+}
+
+templ dropzone(lang, name, label, hint, accept string) {
+	<div x-data="{ over: false, file: '' }">
+		<label class="label" for={ "up-" + name }>{ label }</label>
+		<label
+			class="dropzone cursor-pointer"
+			x-bind:data-over="over ? 'true' : 'false'"
+			x-on:dragover.prevent="over = true"
+			x-on:dragleave="over = false"
+			x-on:drop.prevent={ "over = false; $refs." + name + ".files = $event.dataTransfer.files; file = $event.dataTransfer.files[0]?.name || ''" }
+		>
+			@Icon("file", "h-5 w-5 text-ink-60")
+			<span x-text={ "file || '" + T(lang, "up.drop") + "'" }>{ T(lang, "up.drop") }</span>
+			<input
+				id={ "up-" + name }
+				type="file"
+				name={ name }
+				accept={ accept }
+				class="sr-only"
+				x-ref={ name }
+				x-on:change="file = $event.target.files[0]?.name || ''"
+			/>
+		</label>
+		<p class="mt-1 text-xs text-ink-60" dir="auto">{ hint }</p>
+	</div>
+}
+
+// UploadResult summarizes what was imported.
+templ UploadResult(vm UploadVM) {
+	if len(vm.Errors) > 0 {
+		<div class="rounded-lg border border-fail-20 bg-fail-10 px-3 py-2.5 text-sm text-fail" role="alert">
+			<p class="font-medium">{ T(vm.Lang, "up.error") }</p>
+			<ul class="mt-1 list-disc ps-5">
+				for _, e := range vm.Errors {
+					<li dir="auto">{ e }</li>
+				}
+			</ul>
+		</div>
+	}
+	if vm.Workbook != nil || vm.Survey != nil {
+		<div class="mt-2 rounded-lg border border-green-20 bg-green-10 px-3 py-2.5 text-sm">
+			<p class="flex items-center gap-1.5 font-medium text-green">
+				@Icon("check", "h-4 w-4")
+				{ T(vm.Lang, "up.done") }
+			</p>
+			<ul class="mt-1 grid gap-0.5 text-ink">
+				if w := vm.Workbook; w != nil {
+					<li>{ T(vm.Lang, "up.rows") }: <span class="num font-medium">{ Int(w.Upserted) }</span> <span class="text-ink-60 num">({ w.Source })</span></li>
+					if w.Skipped > 0 {
+						<li>{ T(vm.Lang, "up.skipped") }: <span class="num">{ Int(w.Skipped) }</span></li>
+					}
+					if w.BadCoords > 0 {
+						<li>{ T(vm.Lang, "up.badgeo") }: <span class="num">{ Int(w.BadCoords) }</span></li>
+					}
+				}
+				if s := vm.Survey; s != nil {
+					<li>
+						{ T(vm.Lang, "up.matched") }: <span class="num font-medium">{ Int(s.Matched()) }</span>
+						<span class="text-ink-80">
+							({ T(vm.Lang, "up.bysr") }: <span class="num">{ Int(s.MatchedBySRID) }</span> ·
+							{ T(vm.Lang, "up.byphone") }: <span class="num">{ Int(s.MatchedByPhone) }</span>)
+						</span>
+					</li>
+					if s.Unmatched > 0 {
+						<li>{ T(vm.Lang, "up.unmatched") }: <span class="num">{ Int(s.Unmatched) }</span></li>
+					}
+					if s.Invalid > 0 {
+						<li>{ T(vm.Lang, "up.invalid") }: <span class="num">{ Int(s.Invalid) }</span></li>
+					}
+				}
+			</ul>
+		</div>
+	}
+}

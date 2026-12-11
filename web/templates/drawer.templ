@@ -1,0 +1,427 @@
+package templates
+
+import (
+	"net/url"
+	"strconv"
+
+	"github.com/HZamzami/mashaer-analytics/internal/models"
+)
+
+// Drawer is the slide-over inspector shell. Partials load into #drawer-body.
+templ Drawer(lang string) {
+	<div class="fixed inset-0 z-40 bg-ink/20 md:bg-transparent" x-data x-show="$store.drawer.open" x-on:click="$store.drawer.close()" x-cloak aria-hidden="true"></div>
+	<aside
+		id="drawer"
+		class="drawer"
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="drawer-title"
+		x-data
+		x-bind:data-open="$store.drawer.open ? 'true' : 'false'"
+		x-on:keydown.escape.window="$store.drawer.open && $store.drawer.close()"
+		data-open="false"
+	>
+		<div id="drawer-body" class="flex-1 overflow-y-auto" hx-on::after-swap="window.KD && window.KD.drawerLoaded()"></div>
+	</aside>
+}
+
+templ drawerHeader(lang, title string) {
+	<div class="sticky top-0 z-10 bg-white border-b border-ink-10 px-5 py-4 flex items-start gap-3">
+		<div class="min-w-0 flex-1 grid gap-1.5">
+			<h2 id="drawer-title" class="text-lg font-semibold leading-tight" tabindex="-1">{ title }</h2>
+			{ children... }
+		</div>
+		<button type="button" class="btn btn-ghost btn-sm -me-2" x-on:click="$store.drawer.close()" aria-label={ T(lang, "drawer.close") }>
+			@Icon("x", "h-5 w-5")
+		</button>
+	</div>
+}
+
+func blockURL(lang, site, block, query string) string {
+	q := "site=" + url.QueryEscape(site) + "&lang=" + lang
+	if query != "" {
+		q += "&" + query
+	}
+	return "/partials/block/" + url.PathEscape(block) + "?" + q
+}
+
+func periodPill(p string) string {
+	switch p {
+	case models.PeriodReadiness:
+		return "pill bg-green-10 text-green"
+	case models.PeriodOperation:
+		return "pill bg-gold-20 text-ink"
+	}
+	return "pill bg-ink-5 text-ink-80"
+}
+
+templ timeCell(ts string) {
+	if ts == "" {
+		<span class="text-ink-60">—</span>
+	} else {
+		<time class="num" datetime={ ISO(ts) } data-hijri>{ DateTime(ts) }</time>
+		<span class="hijri block text-xs text-ink-60"></span>
+	}
+}
+
+templ metricBox(label, value, unit, sub string) {
+	<div class="metric-box">
+		<p class="text-xs text-ink-80">{ label }</p>
+		<p class="mt-0.5 text-lg font-semibold leading-tight">
+			<span class="num">{ value }</span>
+			if unit != "" {
+				<span class="text-xs font-medium text-ink-80 ms-0.5">{ unit }</span>
+			}
+		</p>
+		if sub != "" {
+			<p class="text-xs text-ink-60"><span class="qty">{ sub }</span></p>
+		}
+	</div>
+}
+
+templ escalationRow(lang, label, value string) {
+	{{ lvl := EscalationLevel(value) }}
+	<div class="grid gap-1.5">
+		<div class="flex items-center gap-2 text-sm">
+			<span class="text-ink-80">{ label }</span>
+			<span class="ms-auto">
+				if lvl == 0 {
+					<span class="pill bg-green-10 text-green">
+						@Icon("check", "h-3 w-3")
+						{ T(lang, "drawer.esc.none") }
+					</span>
+				} else if lvl >= 3 {
+					<span class="pill bg-fail-10 text-fail">{ value }</span>
+				} else {
+					<span class="pill bg-gold-20 text-ink">{ value }</span>
+				}
+			</span>
+		</div>
+		<div class="ladder" role="img" aria-label={ T(lang, "drawer.esc.level") + " " + strconv.Itoa(lvl) + "/4" }>
+			for i := 1; i <= 4; i++ {
+				if i <= lvl {
+					<span class={ "on-" + strconv.Itoa(lvl) }></span>
+				} else {
+					<span></span>
+				}
+			}
+		</div>
+	</div>
+}
+
+// geoPrecision explains how the map position relates to the reported
+// coordinate (rules: internal/geo/locate.go).
+templ geoPrecision(lang string, t models.Ticket) {
+	<div class="col-span-2 min-w-0">
+		<dt>{ T(lang, "drawer.precision") }</dt>
+		<dd>
+			<span class={ geoPill(t.GeoPrecision) }>{ T(lang, "geo.prec."+t.GeoPrecision) }</span>
+			<p class="mt-1 text-xs text-ink-80">{ geoNote(lang, t) }</p>
+		</dd>
+	</div>
+}
+
+templ fact(label string) {
+	<div class="min-w-0">
+		<dt>{ label }</dt>
+		<dd>{ children... }</dd>
+	</div>
+}
+
+func scoreStr(v *int64) string {
+	if v == nil {
+		return "—"
+	}
+	return strconv.FormatInt(*v, 10)
+}
+
+// TicketDrawer is the full inspector for one service request.
+templ TicketDrawer(lang string, t models.Ticket, bench map[string]float64, query string, fence models.Fences) {
+	@drawerHeader(lang, T(lang, "drawer.ticket")+" "+i64(t.SRID)) {
+		<div class="flex flex-wrap items-center gap-1.5">
+			@priorityChip(lang, t.Priority)
+			<span class={ periodPill(t.Period) }>{ PeriodLabel(lang, t.Period) }</span>
+			<span class="pill bg-ink-5 text-ink-80">{ SiteLabel(lang, t.Site) }</span>
+			if t.Escalated() {
+				<span class="pill bg-gold-20 text-ink">{ T(lang, "table.escalated") }</span>
+			}
+			if models.Exceeds(t.ResponseSeconds, fence.RespMin) || models.Exceeds(t.ResolutionSeconds, fence.ResMin) {
+				<span class="pill bg-fail-10 text-fail" title={ T(lang, "x.badge.hint") + " (" + FencePair(lang, fence) + ")" }>{ T(lang, "x.badge") }</span>
+			}
+		</div>
+		<p class="text-sm text-ink-80">
+			{ Pick(lang, t.Class1AR, t.Class1EN) }
+			<span class="text-ink-30" aria-hidden="true">/</span>
+			{ Pick(lang, t.Class2AR, t.Class2EN) }
+		</p>
+	}
+	<section class="drawer-section">
+		<h3>{ T(lang, "drawer.lifecycle") }</h3>
+		<div class="grid grid-cols-3 gap-2 mb-4">
+			@metricBox(T(lang, "drawer.response"), DurationMin(t.ResponseSeconds), MinUnitLong(lang, DurationMin(t.ResponseSeconds)), Duration(lang, t.ResponseSeconds))
+			@metricBox(T(lang, "drawer.resolution"), DurationMin(t.ResolutionSeconds), MinUnitLong(lang, DurationMin(t.ResolutionSeconds)), Duration(lang, t.ResolutionSeconds))
+			@metricBox(T(lang, "drawer.lifespan"), DurationMin(t.LifespanSeconds), MinUnitLong(lang, DurationMin(t.LifespanSeconds)), Duration(lang, t.LifespanSeconds))
+		</div>
+		<ol class="lifecycle">
+			<li>
+				<span class="node bg-ink-60" aria-hidden="true"></span>
+				<p class="text-sm font-medium">{ T(lang, "drawer.opened") }</p>
+				@timeCell(t.OpenedAt)
+			</li>
+			<li>
+				<span class={ "node", templ.KV("bg-sky", t.DispatchedAt != ""), templ.KV("bg-ink-10", t.DispatchedAt == "") } aria-hidden="true"></span>
+				<p class="text-sm font-medium">{ T(lang, "drawer.dispatched") }</p>
+				if t.DispatchedAt == "" {
+					<p class="text-xs text-ink-60">{ T(lang, "drawer.notdispatched") }</p>
+				} else {
+					@timeCell(t.DispatchedAt)
+				}
+			</li>
+			<li>
+				<span class={ "node", templ.KV("bg-green", t.ResolvedAt != ""), templ.KV("bg-ink-10", t.ResolvedAt == "") } aria-hidden="true"></span>
+				<p class="text-sm font-medium">{ T(lang, "drawer.resolved") }</p>
+				@timeCell(t.ResolvedAt)
+			</li>
+		</ol>
+	</section>
+	<section class="drawer-section">
+		<h3>{ T(lang, "drawer.escalations") }</h3>
+		<div class="grid gap-4">
+			@escalationRow(lang, T(lang, "drawer.esc.response"), t.ResponseEscalation)
+			@escalationRow(lang, T(lang, "drawer.esc.resolution"), t.ResolutionEscalation)
+		</div>
+	</section>
+	<section class="drawer-section">
+		<h3>{ T(lang, "drawer.location") }</h3>
+		if !t.GeoValid {
+			<p class="mb-3 rounded-lg border border-fail-20 bg-fail-10 px-3 py-2 text-xs text-fail" role="note">{ T(lang, "drawer.nogeo") }</p>
+		}
+		<dl class="facts">
+			@fact(T(lang, "drawer.signpost")) {
+				<span class="num" dir="ltr">{ dash(t.LocationCode) }</span>
+			}
+			@fact(T(lang, "drawer.workzone")) {
+				<span class="num" dir="ltr">{ dash(t.WorkZone) }</span>
+			}
+			@fact(T(lang, "drawer.block")) {
+				if t.BlockName != "" {
+					<a class="sr-link" href={ templ.SafeURL("#block") } hx-get={ blockURL(lang, t.Site, t.BlockName, query) } hx-target="#drawer-body" hx-swap="innerHTML">{ t.BlockName }</a>
+				} else {
+					—
+				}
+			}
+			@fact(T(lang, "drawer.zone")) {
+				{ dash(t.ZoneName) }
+			}
+			if t.AssetID != "" {
+				@fact(T(lang, "drawer.asset")) {
+					<span class="num">{ t.AssetID }</span>
+				}
+			}
+			if geoShown(t) {
+				@geoPrecision(lang, t)
+			}
+			if geoRelocated(t) {
+				@fact(T(lang, "drawer.coords.map")) {
+					<span class="num text-xs" dir="ltr">{ coord(t.Lat) }, { coord(t.Lon) }</span>
+				}
+				@fact(T(lang, "drawer.coords.reported")) {
+					<span class="num text-xs text-ink-80" dir="ltr">{ reportedCoords(t) }</span>
+				}
+			} else {
+				@fact(T(lang, "drawer.coords")) {
+					<span class="num text-xs" dir="ltr">{ coord(t.Lat) }, { coord(t.Lon) }</span>
+				}
+			}
+		</dl>
+		<div class="mt-3 flex flex-wrap gap-2" x-data="{ copied: false }">
+			<button type="button" class="btn btn-outline btn-sm" x-on:click={ "navigator.clipboard && navigator.clipboard.writeText('" + coord(t.Lat) + ", " + coord(t.Lon) + "').then(() => { copied = true; setTimeout(() => copied = false, 1600) })" }>
+				@Icon("copy", "h-4 w-4")
+				<span x-text={ "copied ? '" + T(lang, "drawer.copied") + "' : '" + T(lang, "drawer.copy") + "'" }>{ T(lang, "drawer.copy") }</span>
+			</button>
+			if t.GeoValid {
+				<button type="button" class="btn btn-outline btn-sm" data-fly-lon={ coord(t.Lon) } data-fly-lat={ coord(t.Lat) } data-fly-id={ i64(t.SRID) }>
+					@Icon("crosshair", "h-4 w-4")
+					{ T(lang, "drawer.showmap") }
+				</button>
+			}
+		</div>
+	</section>
+	<section class="drawer-section">
+		<h3>{ T(lang, "drawer.responsible") }</h3>
+		<dl class="facts">
+			<div class="col-span-2 min-w-0">
+				<dt>{ T(lang, "contractor") }</dt>
+				<dd>{ dash(t.Contractor) }</dd>
+			</div>
+			@fact(T(lang, "drawer.contract")) {
+				<span class="num">{ dash(t.ContractCode) }</span>
+			}
+			@fact(T(lang, "drawer.handling")) {
+				{ TreatLabel(lang, t.Treat) }
+			}
+			if t.ExternalTicketID != "" {
+				@fact(T(lang, "drawer.external")) {
+					<span class="num">{ t.ExternalTicketID }</span>
+				}
+			}
+		</dl>
+	</section>
+	<section class="drawer-section">
+		<h3>{ T(lang, "drawer.reporting") }</h3>
+		<dl class="facts">
+			@fact(T(lang, "drawer.source")) {
+				{ dash(t.Source) }
+			}
+			@fact(T(lang, "drawer.entity")) {
+				{ dash(t.ReportingEntity) }
+			}
+			@fact(T(lang, "drawer.reporter")) {
+				{ dash(t.ReportedName) }
+				if t.ReportedBy != "" {
+					<span class="block text-xs text-ink-60 num">{ t.ReportedBy }</span>
+				}
+			}
+			@fact(T(lang, "drawer.classification")) {
+				{ Pick(lang, t.Class3AR, t.Class3EN) }
+				if t.Class4EN != "" && t.Class4EN != t.Class3EN {
+					<span class="block text-xs text-ink-60">{ Pick(lang, t.Class4AR, t.Class4EN) }</span>
+				}
+			}
+		</dl>
+		if t.DetailsAR != "" {
+			<div class="mt-4">
+				<p class="text-xs text-ink-60 mb-1">{ T(lang, "drawer.details") }</p>
+				<p class="rounded-lg bg-ink-5 px-3 py-2.5 text-sm leading-relaxed" dir="auto" lang="ar">{ t.DetailsAR }</p>
+			</div>
+		}
+	</section>
+	<section class="drawer-section border-b-0">
+		<h3>{ T(lang, "drawer.satisfaction") }</h3>
+		if t.CSAT != nil || t.CES != nil || t.Speed != nil {
+			<p class="mb-2 text-xs text-ink-80">{ T(lang, "drawer.score.own") }</p>
+			<div class="grid grid-cols-3 gap-2">
+				@metricBox("CSAT", scoreStr(t.CSAT), "/ 5", "")
+				@metricBox(T(lang, "kpi.ces"), scoreStr(t.CES), "/ 5", "")
+				@metricBox(T(lang, "kpi.speed"), scoreStr(t.Speed), "/ 5", "")
+			</div>
+		} else {
+			<div class="grid grid-cols-3 gap-2">
+				@metricBox("CSAT", Pct(100*bench["csat"]), "", "")
+				@metricBox(T(lang, "kpi.ces"), Pct(100*bench["ces"]), "", "")
+				@metricBox(T(lang, "kpi.speed"), Pct(100*bench["speed"]), "", "")
+			</div>
+			<p class="mt-2 flex items-start gap-2 text-xs text-ink-80">
+				<span class="pill bg-sky-30 text-ink shrink-0">{ T(lang, "kpi.benchmark") }</span>
+				{ T(lang, "drawer.score.bench") }
+			</p>
+		}
+	</section>
+}
+
+func maxCount(ns []models.NamedCount) int {
+	m := 0
+	for _, n := range ns {
+		if n.Count > m {
+			m = n.Count
+		}
+	}
+	return m
+}
+
+func maxPeriod(m map[string]int) int {
+	x := 0
+	for _, v := range m {
+		if v > x {
+			x = v
+		}
+	}
+	return x
+}
+
+// BlockDrawer aggregates one camp block within the current filters.
+templ BlockDrawer(lang string, d models.BlockDetail, f models.Filter) {
+	@drawerHeader(lang, d.Block) {
+		<div class="flex flex-wrap items-center gap-1.5">
+			<span class="pill bg-ink-5 text-ink-80">{ SiteLabel(lang, d.Site) }</span>
+			if d.Zone != "" {
+				<span class="pill bg-ink-5 text-ink-80">{ d.Zone }</span>
+			}
+		</div>
+		if f.Active() {
+			<p class="text-xs text-ink-60">{ T(lang, "block.filter") }</p>
+		}
+	}
+	if d.Total == 0 {
+		<div class="drawer-section text-sm text-ink-80">{ T(lang, "block.empty") }</div>
+	} else {
+		<section class="drawer-section">
+			<div class="grid grid-cols-3 gap-2">
+				@metricBox(T(lang, "block.requests"), Int(d.Total), "", "")
+				@metricBox(T(lang, "block.p1"), Int(d.P1), "", "")
+				@metricBox(T(lang, "kpi.escalation"), Pct(d.EscalationPct), "", "")
+				@metricBox(T(lang, "kpi.response"), SpanNum(d.MedianResponseMin), SpanUnitLong(lang, d.MedianResponseMin), "")
+				@metricBox(T(lang, "kpi.resolution"), SpanNum(d.MedianResolutionMin), SpanUnitLong(lang, d.MedianResolutionMin), "")
+				if d.CSATPct != nil {
+					@metricBox("CSAT", Pct(*d.CSATPct), "", "")
+				}
+			</div>
+		</section>
+		<section class="drawer-section">
+			<h3>{ T(lang, "block.byphase") }</h3>
+			<ul class="grid gap-2">
+				for _, p := range models.Periods {
+					<li class="flex items-center gap-3 text-sm">
+						<span class="w-20 shrink-0">{ PeriodLabel(lang, p) }</span>
+						<span class="track"><i class={ phaseDot(p) } style={ WidthPct(d.ByPeriod[p], maxPeriod(d.ByPeriod)) }></i></span>
+						<span class="num w-10 text-end">{ Int(d.ByPeriod[p]) }</span>
+					</li>
+				}
+			</ul>
+		</section>
+		if len(d.TopIssues) > 0 {
+			<section class="drawer-section">
+				<h3>{ T(lang, "block.issues") }</h3>
+				<ul class="grid gap-2">
+					for _, n := range d.TopIssues {
+						<li class="grid gap-1 text-sm">
+							<div class="flex gap-2"><span class="truncate">{ Pick(lang, n.AR, n.EN) }</span><span class="num ms-auto text-ink-80">{ Int(n.Count) }</span></div>
+							<span class="track"><i class="bg-gold" style={ WidthPct(n.Count, maxCount(d.TopIssues)) }></i></span>
+						</li>
+					}
+				</ul>
+			</section>
+		}
+		if len(d.Contractors) > 0 {
+			<section class="drawer-section">
+				<h3>{ T(lang, "block.contractors") }</h3>
+				<ul class="grid gap-1.5 text-sm">
+					for _, n := range d.Contractors {
+						<li class="flex gap-2"><span class="truncate">{ n.EN }</span><span class="num ms-auto text-ink-80">{ Int(n.Count) }</span></li>
+					}
+				</ul>
+			</section>
+		}
+		<section class="drawer-section border-b-0">
+			<h3>{ T(lang, "block.recent") }</h3>
+			<ul class="divide-y divide-ink-10 -my-2">
+				for _, r := range d.Recent {
+					<li class="py-2 flex items-center gap-2 text-sm">
+						<a class="sr-link num" href={ templ.SafeURL("#sr-" + i64(r.SRID)) } hx-get={ "/partials/ticket/" + i64(r.SRID) + "?lang=" + lang } hx-target="#drawer-body" hx-swap="innerHTML">{ i64(r.SRID) }</a>
+						<span class="truncate text-ink-80">{ Pick(lang, r.Class2AR, r.Class2EN) }</span>
+						<span class="ms-auto shrink-0">
+							@priorityChip(lang, r.Priority)
+						</span>
+					</li>
+				}
+			</ul>
+		</section>
+	}
+}
+
+// DrawerMessage renders a not-found / error state inside the drawer.
+templ DrawerMessage(lang, title, hint string) {
+	@drawerHeader(lang, title) {
+	}
+	<div class="drawer-section text-sm text-ink-80">{ hint }</div>
+}

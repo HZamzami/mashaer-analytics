@@ -1,0 +1,298 @@
+package templates
+
+import "github.com/HZamzami/mashaer-analytics/internal/models"
+
+// Page is the full dashboard document.
+templ Page(vm PageVM) {
+	<!DOCTYPE html>
+	<html lang={ vm.F.Lang } dir={ Dir(vm.F.Lang) }>
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ T(vm.F.Lang, "app.title") } · Kidana</title>
+			<meta name="description" content={ T(vm.F.Lang, "app.sub") }/>
+			<meta name="theme-color" content="#ffffff"/>
+			<link rel="icon" type="image/png" href="/static/img/favicon.png"/>
+			<link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png"/>
+			<link rel="preload" href="/static/fonts/avenir-next-arabic-400.woff2" as="font" type="font/woff2" crossorigin/>
+			<link rel="preload" href="/static/fonts/avenir-next-arabic-500.woff2" as="font" type="font/woff2" crossorigin/>
+			<link rel="stylesheet" href="/static/css/tokens.css"/>
+			<link rel="stylesheet" href="/static/vendor/maplibre-gl.css"/>
+			<!-- Precompiled with the standalone Tailwind CLI (make css). -->
+			<link rel="stylesheet" href="/static/css/app.min.css"/>
+			<script src="/static/vendor/htmx.min.js"></script>
+			<script src="/static/vendor/maplibre-gl.js"></script>
+			<script src="/static/vendor/echarts.min.js"></script>
+			@ConfigScript(vm)
+			<script src="/static/js/charts.js" defer></script>
+			<script src="/static/js/map.js" defer></script>
+			<script src="/static/js/app.js" defer></script>
+			<script defer src="/static/vendor/alpine.min.js"></script>
+		</head>
+		<body class="min-h-dvh" x-data>
+			<a href="#map" class="skip-link">{ T(vm.F.Lang, "skip") }</a>
+			@Header(vm)
+			@FilterForm(vm)
+			<main class="px-4 sm:px-6 pb-10 grid gap-4 max-w-[1800px] mx-auto">
+				if vm.Empty {
+					<section class="card p-10 text-center grid gap-2 justify-items-center">
+						<h2 class="text-lg font-semibold">{ T(vm.F.Lang, "empty.db.title") }</h2>
+						<p class="text-ink-80">{ T(vm.F.Lang, "empty.db.hint") }</p>
+						<button type="button" class="btn btn-gold mt-2" x-on:click="$store.upload.open = true">
+							@Icon("upload", "h-4 w-4")
+							{ T(vm.F.Lang, "upload") }
+						</button>
+					</section>
+				}
+				@DashboardContent(vm)
+				@TimelineCard(vm)
+				@MapSection(vm)
+				@ChartsStrip(vm)
+				@TicketTable(vm, false)
+			</main>
+			@Drawer(vm.F.Lang)
+			@UploadDialog(vm.F.Lang)
+			@ReportDialog(vm.F.Lang)
+		</body>
+	</html>
+}
+
+templ Header(vm PageVM) {
+	<header class="bg-white border-b border-ink-10">
+		<div class="max-w-[1800px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+			<img src="/static/img/kidana-logo.png" alt="كدانة — Kidana" class="h-8 w-auto"/>
+			<span class="hidden sm:block h-8 w-px bg-ink-10" aria-hidden="true"></span>
+			<div class="min-w-0">
+				<h1 class="text-xl font-semibold text-balance leading-tight">{ T(vm.F.Lang, "app.title") }</h1>
+				<p class="text-xs text-ink-80">
+					{ T(vm.F.Lang, "app.sub") }
+					if ts, ok := vm.Meta["last_import_at"]; ok {
+						<span class="text-ink-30 mx-1" aria-hidden="true">/</span>
+						{ T(vm.F.Lang, "app.updated") }
+						<span class="num">{ Date(ts) }</span>
+					}
+				</p>
+			</div>
+			<div class="ms-auto flex flex-wrap items-center justify-end gap-1.5">
+				@HeaderLinks(vm, false)
+				<button
+					type="button"
+					class="btn btn-ghost btn-sm"
+					x-data
+					x-on:click="$store.map.toggleNight()"
+					x-bind:aria-pressed="$store.map.night ? 'true' : 'false'"
+				>
+					<span x-show="!$store.map.night">
+						@Icon("moon", "h-4 w-4")
+					</span>
+					<span x-show="$store.map.night" x-cloak>
+						@Icon("sun", "h-4 w-4")
+					</span>
+					<span x-text={ "$store.map.night ? '" + T(vm.F.Lang, "night.off") + "' : '" + T(vm.F.Lang, "night.on") + "'" }>{ T(vm.F.Lang, "night.on") }</span>
+				</button>
+				<button type="button" class="btn btn-gold" x-on:click="$store.upload.open = true">
+					@Icon("upload", "h-4 w-4")
+					{ T(vm.F.Lang, "upload") }
+				</button>
+			</div>
+		</div>
+	</header>
+}
+
+
+// HeaderLinks holds the links whose URLs depend on the current filter; it is
+// re-sent out-of-band after every filter change.
+templ HeaderLinks(vm PageVM, oob bool) {
+	<span id="header-links" class="contents" if oob { hx-swap-oob="true" }>
+		if vm.F.Active() {
+					<a
+						class="btn btn-ghost btn-sm"
+						href={ templ.SafeURL("/?" + langOnly(vm.F)) }
+						hx-get={ "/partials/dashboard-content?" + langOnly(vm.F) }
+						hx-target="#dashboard-content"
+						hx-swap="outerHTML"
+					>
+						@Icon("rotate", "h-4 w-4")
+						{ T(vm.F.Lang, "reset") }
+					</a>
+				}
+				<a
+					class="btn btn-ghost btn-sm"
+					href={ templ.SafeURL("/?" + switchLang(vm.F)) }
+					hreflang={ otherLang(vm.F.Lang) }
+					lang={ otherLang(vm.F.Lang) }
+					aria-label={ T(vm.F.Lang, "lang.switch.aria") }
+				>
+					@Icon("languages", "h-4 w-4")
+					{ T(vm.F.Lang, "lang.switch") }
+				</a>
+				@ExportMenu(vm)
+				<span class="sr-only" role="status" aria-live="polite" data-report-status></span>
+	</span>
+}
+
+// ExportMenu: one entry point for everything that leaves the dashboard.
+// Links carry the current filters (HeaderLinks is swapped on each change).
+// Visibility uses the hidden attribute, not x-show: HTMX restores the
+// swapped element's style attribute on settle, which would undo x-show.
+templ ExportMenu(vm PageVM) {
+	<div class="relative" x-data="{ open: false }" x-on:keydown.escape.stop="open = false; $refs.btn.focus()" x-on:click.outside="open = false" data-menu>
+		<button
+			type="button"
+			class="btn btn-outline btn-sm"
+			x-ref="btn"
+			aria-haspopup="menu"
+			x-bind:aria-expanded="open"
+			aria-controls="export-menu"
+			x-on:click="open = !open; if (open) $nextTick(() => $refs.menu.querySelector('[role=menuitem]').focus())"
+			data-report-busy-target
+		>
+			@Icon("download", "h-4 w-4")
+			<span data-label>{ T(vm.F.Lang, "export") }</span>
+			@Icon("chevron-down", "h-3.5 w-3.5 opacity-70")
+		</button>
+		<div
+			id="export-menu"
+			role="menu"
+			x-ref="menu"
+			hidden
+			x-bind:hidden="!open"
+			class="menu-pop"
+			aria-label={ T(vm.F.Lang, "export") }
+		>
+			<button type="button" role="menuitem" class="menu-item" x-on:click="open = false; $store.report.show()">
+				@Icon("file", "h-4 w-4")
+				<span><b>{ T(vm.F.Lang, "export.pdf") }</b><small>{ T(vm.F.Lang, "export.pdf.hint") }</small></span>
+			</button>
+			<a role="menuitem" class="menu-item" href={ ReportHref(vm.F, false) } target="_blank" rel="noopener" x-on:click="open = false">
+				@Icon("eye", "h-4 w-4")
+				<span><b>{ T(vm.F.Lang, "export.preview") }</b><small>{ T(vm.F.Lang, "report.preview.hint") }</small></span>
+			</a>
+			<a role="menuitem" class="menu-item" href={ CSVHref(vm.F) } download x-on:click="open = false">
+				@Icon("table", "h-4 w-4")
+				<span><b>{ T(vm.F.Lang, "export.csv") }</b><small>{ T(vm.F.Lang, "export.csv.hint") }</small></span>
+			</a>
+			<button type="button" role="menuitem" class="menu-item" data-copy-link={ T(vm.F.Lang, "export.copied") } x-on:click="open = false">
+				@Icon("link", "h-4 w-4")
+				<span><b>{ T(vm.F.Lang, "export.link") }</b><small>{ T(vm.F.Lang, "export.link.hint") }</small></span>
+			</button>
+		</div>
+	</div>
+}
+
+// ReportDialog picks the report's sections and language. It reads the
+// live filter query from #dashboard-content when it opens.
+templ ReportDialog(lang string) {
+	<div
+		class="fixed inset-0 z-[70] flex items-center justify-center bg-ink/30 p-4"
+		x-data
+		x-show="$store.report.open"
+		x-on:keydown.escape.window="$store.report.open = false"
+		x-cloak
+	>
+		<div
+			class="w-full max-w-xl bg-white border border-ink-10 rounded-xl shadow-lg max-h-[calc(100dvh-2rem)] overflow-y-auto"
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="report-dialog-title"
+			x-on:click.outside="$store.report.open = false"
+		>
+			<div class="flex items-center gap-3 border-b border-ink-10 px-5 py-4">
+				<div>
+					<h2 id="report-dialog-title" class="text-lg font-semibold">{ T(lang, "rd.title") }</h2>
+					<p class="text-xs text-ink-80">{ T(lang, "rd.sub") }</p>
+				</div>
+				<button type="button" class="btn btn-ghost btn-sm ms-auto -me-2" x-on:click="$store.report.open = false" aria-label={ T(lang, "close") }>
+					@Icon("x", "h-5 w-5")
+				</button>
+			</div>
+			<div class="grid gap-4 px-5 py-4">
+				<div>
+					<p class="label">{ T(lang, "rd.scope") }</p>
+					<div class="flex flex-wrap gap-1.5 text-xs">
+						<template x-for="c in $store.report.scope">
+							<span class="filter-chip pe-2.5" x-text="c"></span>
+						</template>
+						<span x-show="!$store.report.scope.length" class="text-ink-80">{ T(lang, "rd.scope.all") }</span>
+					</div>
+				</div>
+				<fieldset>
+					<legend class="label flex w-full items-center gap-2">
+						{ T(lang, "rd.sections") }
+						<span class="ms-auto flex gap-1">
+							<button type="button" class="btn btn-ghost btn-sm h-6 px-2 text-xs" x-on:click="$store.report.all(true)">{ T(lang, "rd.all") }</button>
+							<button type="button" class="btn btn-ghost btn-sm h-6 px-2 text-xs" x-on:click="$store.report.all(false)">{ T(lang, "rd.none") }</button>
+						</span>
+					</legend>
+					<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
+						for _, s := range ReportSections {
+							<label class="flex items-center gap-2 text-sm cursor-pointer">
+								<input type="checkbox" class="accent-gold h-4 w-4" value={ s } x-model="$store.report.sec"/>
+								{ RT(lang, "s."+s) }
+							</label>
+						}
+					</div>
+					<p class="mt-2 text-xs text-ink-60">{ T(lang, "rd.cover") }</p>
+				</fieldset>
+				<fieldset>
+					<legend class="label">{ T(lang, "rd.lang") }</legend>
+					<div class="flex gap-4 text-sm">
+						<label class="flex items-center gap-2 cursor-pointer"><input type="radio" class="accent-gold" value="ar" x-model="$store.report.lang"/> العربية</label>
+						<label class="flex items-center gap-2 cursor-pointer" lang="en"><input type="radio" class="accent-gold" value="en" x-model="$store.report.lang"/> English</label>
+					</div>
+				</fieldset>
+				<p class="text-sm text-fail" x-show="!$store.report.sec.length" role="alert">{ T(lang, "rd.pick") }</p>
+			</div>
+			<div class="flex flex-wrap items-center gap-2 border-t border-ink-10 px-5 py-3">
+				<span class="text-xs text-ink-80" role="status" aria-live="polite" x-text="$store.report.status"></span>
+				<a class="btn btn-ghost btn-sm ms-auto" target="_blank" rel="noopener" x-bind:href="$store.report.href(false)" x-bind:class="!$store.report.sec.length && 'pointer-events-none opacity-50'">
+					@Icon("eye", "h-4 w-4")
+					{ T(lang, "report.preview") }
+				</a>
+				<button
+					type="button"
+					class="btn btn-primary btn-sm"
+					x-bind:disabled="!$store.report.sec.length || $store.report.busy"
+					x-on:click="$store.report.download()"
+					data-busy={ T(lang, "report.busy") }
+					data-fail={ T(lang, "report.fail") }
+					data-done={ T(lang, "report.done") }
+					id="report-download"
+				>
+					@Icon("download", "h-4 w-4")
+					<span x-text={ "$store.report.busy ? '" + T(lang, "report.busy") + "' : '" + T(lang, "rd.download") + "'" }></span>
+				</button>
+			</div>
+		</div>
+	</div>
+}
+
+// CSVHref is the CSV export link for the current view.
+func CSVHref(f models.Filter) templ.SafeURL {
+	q := f.Values()
+	q.Del("page")
+	q.Del("sort")
+	q.Del("dir")
+	q.Set("lang", f.Lang)
+	return templ.SafeURL("/export.csv?" + q.Encode())
+}
+
+func langOnly(f models.Filter) string {
+	if f.Lang == "en" {
+		return "lang=en"
+	}
+	return "lang=ar"
+}
+
+func otherLang(l string) string {
+	if l == "en" {
+		return "ar"
+	}
+	return "en"
+}
+
+func switchLang(f models.Filter) string {
+	v := f.Values()
+	v.Set("lang", otherLang(f.Lang))
+	return v.Encode()
+}

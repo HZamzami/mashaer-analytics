@@ -1,0 +1,369 @@
+package templates
+
+import (
+	"strconv"
+
+	"github.com/HZamzami/mashaer-analytics/internal/models"
+)
+
+// DashboardContent is the primary HTMX swap target: the KPI bento row.
+templ DashboardContent(vm PageVM) {
+	<section id="dashboard-content" aria-labelledby="kpi-heading" data-query={ vm.F.Query() }>
+		<h2 id="kpi-heading" class="sr-only">{ T(vm.F.Lang, "kpi.requests") }</h2>
+		if vm.K.Total == 0 && !vm.Empty {
+			<div class="card mb-3 flex flex-wrap items-center gap-3 border-gold-50 bg-gold-10 p-4" role="status">
+				@Icon("search", "h-5 w-5 text-ink-80")
+				<div class="grow">
+					<p class="font-semibold">
+						if vm.F.Q != "" {
+							{ T(vm.F.Lang, "search.none") } «{ vm.F.Q }»
+						} else {
+							{ T(vm.F.Lang, "empty.title") }
+						}
+					</p>
+					<p class="text-sm text-ink-80">{ T(vm.F.Lang, "empty.hint") }</p>
+				</div>
+				if vm.F.Q != "" {
+					<button type="button" class="btn btn-outline btn-sm" data-clear-filter="q">{ T(vm.F.Lang, "search.clear") }</button>
+				}
+				<a class="btn btn-primary btn-sm" href={ templ.SafeURL("/?" + langOnly(vm.F)) }>
+					@Icon("rotate", "h-4 w-4")
+					{ T(vm.F.Lang, "empty.reset") }
+				</a>
+			</div>
+		}
+		<div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+			<div class="kpi">
+				<span class="kpi-label"><i class="kpi-dot bg-gold"></i>{ T(vm.F.Lang, "kpi.requests") }</span>
+				<span class="kpi-value num">{ Int(vm.K.Total) }</span>
+				<span class="kpi-sub">
+					if vm.K.DailyAvg > 0 {
+						{ PerDay(vm.F.Lang, vm.K.DailyAvg) }
+					}
+				</span>
+			</div>
+			<div class="kpi">
+				<span class="kpi-label"><i class="kpi-dot bg-fail"></i>{ T(vm.F.Lang, "kpi.p1") }</span>
+				<span class="kpi-value num">{ Int(vm.K.P1) }</span>
+				<span class="kpi-sub"><span class="num">{ Pct(vm.K.P1Pct()) }</span> { T(vm.F.Lang, "kpi.p1.sub") }</span>
+			</div>
+			<div class="kpi">
+				<span class="kpi-label" title={ T(vm.F.Lang, "kpi.median.hint") }><i class="kpi-dot bg-sky"></i>{ T(vm.F.Lang, "kpi.response") }</span>
+				<span class="kpi-value"><span class="num">{ SpanNum(vm.K.MedianResponseMin) }</span><span class="kpi-unit">{ SpanUnitLong(vm.F.Lang, vm.K.MedianResponseMin) }</span></span>
+				<span class="kpi-sub text-ink-60">{ T(vm.F.Lang, "kpi.half") }</span>
+				@withinLine(vm.F.Lang, vm.K.ResponseWithinPct, vm.K.TargetResponseMin)
+				@splitLine(vm.F.Lang, vm.K.KidanaMedianResponseMin, vm.K.ExternalMedianResponseMin)
+				@extremeLine(vm, vm.K.ExtremeResp, vm.K.Fence.RespMin, vm.K.AvgResponseMin)
+			</div>
+			<div class="kpi">
+				<span class="kpi-label" title={ T(vm.F.Lang, "kpi.median.hint") }><i class="kpi-dot bg-green"></i>{ T(vm.F.Lang, "kpi.resolution") }</span>
+				<span class="kpi-value"><span class="num">{ SpanNum(vm.K.MedianResolutionMin) }</span><span class="kpi-unit">{ SpanUnitLong(vm.F.Lang, vm.K.MedianResolutionMin) }</span></span>
+				<span class="kpi-sub text-ink-60">{ T(vm.F.Lang, "kpi.half") }</span>
+				@withinLine(vm.F.Lang, vm.K.ResolutionWithinPct, vm.K.TargetResolutionMin)
+				@splitLine(vm.F.Lang, vm.K.KidanaMedianResolutionMin, vm.K.ExternalMedianResolutionMin)
+				@extremeLine(vm, vm.K.ExtremeRes, vm.K.Fence.ResMin, vm.K.AvgResolutionMin)
+			</div>
+			<div class="kpi">
+				<span class="kpi-label"><i class="kpi-dot bg-gold-50"></i>{ T(vm.F.Lang, "kpi.escalation") }</span>
+				<span class="kpi-value num">{ Pct(vm.K.EscalationPct) }</span>
+				<span class="kpi-sub">
+					{ T(vm.F.Lang, "kpi.lifespan") }
+					<span class="num">{ SpanNum(vm.K.AvgLifespanMin) }</span> { SpanUnitLong(vm.F.Lang, vm.K.AvgLifespanMin) }
+				</span>
+			</div>
+			<div class="kpi">
+				<span class="kpi-label">
+					<i class="kpi-dot bg-green"></i>{ T(vm.F.Lang, "kpi.satisfaction") }
+				</span>
+				<span class="kpi-value num">{ Pct(vm.K.CSATPct) }</span>
+				<span class="kpi-sub">
+					{ T(vm.F.Lang, "kpi.ces") } <span class="num">{ Pct(vm.K.CESPct) }</span>
+					<span class="text-ink-30" aria-hidden="true">/</span>
+					{ T(vm.F.Lang, "kpi.speed") } <span class="num">{ Pct(vm.K.SpeedPct) }</span>
+				</span>
+				if vm.K.IsBenchmark {
+					<span class="pill bg-sky-30 text-ink self-start mt-0.5" title={ T(vm.F.Lang, "kpi.benchmark.hint") }>
+						{ T(vm.F.Lang, "kpi.benchmark") }
+					</span>
+					<span class="sr-only">{ T(vm.F.Lang, "kpi.benchmark.hint") }</span>
+					if vm.K.SurveyN > 0 {
+						<span class="kpi-sub"><span class="num">{ Int(vm.K.SurveyN) }</span> { T(vm.F.Lang, "kpi.survey.few") }</span>
+					}
+				} else {
+					<span class="pill bg-green-10 text-green self-start mt-0.5">
+						@Count(vm.F.Lang, vm.K.SurveyN, "n.survey", "")
+					</span>
+				}
+			</div>
+		</div>
+	</section>
+}
+
+// withinLine: share handled within the Kidana target.
+templ withinLine(lang string, within *float64, target float64) {
+	if within != nil {
+		<span class="kpi-sub">
+			<b class={ "num font-semibold", templ.KV("text-green", *within >= 50), templ.KV("text-fail", *within < 50) }>{ Pct(*within) }</b>
+			{ T(lang, "kpi.within") } <span class="text-ink-50">(≤ <span class="num">{ SpanNum(&target) }</span> { SpanUnitLong(lang, &target) })</span>
+		</span>
+	}
+}
+
+// extremeLine: the mean (the figure extreme times distort) together with how
+// extreme times are treated, and the opposite choice in one click.
+templ extremeLine(vm PageVM, n int, fence float64, mean *float64) {
+	<span class={ "kpi-sub", templ.KV("kpi-extreme", vm.K.Out != ""), templ.KV("text-ink-60", vm.K.Out == "") } title={ T(vm.F.Lang, "out.hint") }>
+		{ T(vm.F.Lang, "kpi.mean") } <span class="num">{ SpanNum(mean) }</span> { SpanUnitLong(vm.F.Lang, mean) }
+		switch vm.K.Out {
+			case models.OutIgnore:
+				· { T(vm.F.Lang, "x.ignored") } @Count(vm.F.Lang, n, "n.xtime", "")
+				<span class="text-ink-60">(&gt; <span class="qty">{ FenceLabel(vm.F.Lang, fence) }</span>)</span>
+				<button type="button" class="kpi-link" data-set-filter="out=">{ T(vm.F.Lang, "x.showall") }</button>
+			case models.OutOnly:
+				· { T(vm.F.Lang, "x.only") }
+				<span class="text-ink-60">(&gt; <span class="qty">{ FenceLabel(vm.F.Lang, fence) }</span>)</span>
+				<button type="button" class="kpi-link" data-set-filter="out=">{ T(vm.F.Lang, "x.showall") }</button>
+			default:
+				if n > 0 {
+					· { T(vm.F.Lang, "x.includes") } @Count(vm.F.Lang, n, "n.xtime.acc", "")
+					(&gt; <span class="qty">{ FenceLabel(vm.F.Lang, fence) }</span>)
+					<button type="button" class="kpi-link" data-set-filter="out=ignore">{ T(vm.F.Lang, "x.ignore") }</button>
+				}
+		}
+	</span>
+}
+
+templ splitLine(lang string, kidana, external *float64) {
+	<span class="kpi-sub">
+		{ T(lang, "kpi.kidana") } <span class="num">{ SpanNum(kidana) }</span> { SpanUnitLong(lang, kidana) }
+		<span class="text-ink-30" aria-hidden="true">/</span>
+		{ T(lang, "kpi.external") } <span class="num">{ SpanNum(external) }</span> { SpanUnitLong(lang, external) }
+	</span>
+}
+
+func tableURL(f models.Filter, sort string, desc bool, page int) string {
+	v := f.Values()
+	v.Set("sort", sort)
+	if desc {
+		v.Set("dir", "desc")
+	} else {
+		v.Set("dir", "asc")
+	}
+	if page > 1 {
+		v.Set("page", strconv.Itoa(page))
+	}
+	if f.Lang != "" {
+		v.Set("lang", f.Lang)
+	}
+	return "/partials/dashboard-content?" + v.Encode()
+}
+
+// sortHeader: end=true for numeric columns, so the header sits over its
+// end-aligned values (right in English, left in Arabic).
+templ sortHeader(f models.Filter, key, label string, end bool) {
+	<th scope="col" class={ templ.KV("text-end", end) } if f.Sort == key { aria-sort={ ariaSort(f.Desc) } }>
+		<a
+			class="th-sort"
+			href={ templ.SafeURL(tableURL(f, key, !(f.Sort == key && f.Desc), 1)) }
+			hx-get={ tableURL(f, key, !(f.Sort == key && f.Desc), 1) }
+			hx-target="#dashboard-content"
+			hx-swap="outerHTML"
+		>
+			{ label }
+			if f.Sort == key {
+				if f.Desc {
+					@Icon("chevron-down", "h-3.5 w-3.5")
+				} else {
+					@Icon("chevron-up", "h-3.5 w-3.5")
+				}
+			}
+		</a>
+	</th>
+}
+
+func ariaSort(desc bool) string {
+	if desc {
+		return "descending"
+	}
+	return "ascending"
+}
+
+func priorityPill(lang string, p int) (string, string) {
+	if p == 1 {
+		return "pill border border-fail text-fail", T(lang, "p1.short")
+	}
+	return "text-xs text-ink-60", T(lang, "p3.short")
+}
+
+templ priorityChip(lang string, p int) {
+	{{ cls, label := priorityPill(lang, p) }}
+	<span class={ cls }>
+		if p == 1 {
+			@Icon("alert", "h-3 w-3")
+		}
+		{ label }
+	</span>
+}
+
+func ticketURL(f models.Filter, id int64) string {
+	return "/partials/ticket/" + strconv.FormatInt(id, 10) + "?lang=" + f.Lang
+}
+
+// TicketTable lists the filtered requests (sortable, paged). On phones it
+// becomes a card list, per the kit.
+templ TicketTable(vm PageVM, oob bool) {
+	<section id="ticket-table" class="card overflow-hidden" aria-labelledby="table-heading" if oob { hx-swap-oob="true" }>
+		<div class="card-head pb-3">
+			<h2 id="table-heading" class="card-title">{ T(vm.F.Lang, "table.title") }</h2>
+			<span class="card-sub ms-auto">
+				{ T(vm.F.Lang, "table.showing") }
+				<span class="num">{ rangeLabel(vm.Table) }</span>
+				{ T(vm.F.Lang, "table.of") }
+				<span class="num">{ Int(vm.Table.Total) }</span>
+			</span>
+		</div>
+		if len(vm.Table.Rows) == 0 {
+			<div class="px-4 pb-10 pt-6 text-center grid gap-1 justify-items-center">
+				if vm.F.Q != "" {
+					<p class="font-semibold">{ T(vm.F.Lang, "search.none") } «{ vm.F.Q }»</p>
+					<p class="text-sm text-ink-80">{ T(vm.F.Lang, "search.hint") }</p>
+					<button type="button" class="btn btn-outline btn-sm mt-2" data-clear-filter="q">
+						@Icon("x", "h-4 w-4")
+						{ T(vm.F.Lang, "search.clear") }
+					</button>
+				} else {
+					<p class="font-semibold">{ T(vm.F.Lang, "empty.title") }</p>
+					<p class="text-sm text-ink-80">{ T(vm.F.Lang, "empty.hint") }</p>
+				}
+			</div>
+		} else {
+			<div class="hidden md:block overflow-x-auto border-t border-ink-10">
+				<table class="table">
+					<thead>
+						<tr>
+							@sortHeader(vm.F, "sr", T(vm.F.Lang, "table.sr"), false)
+							@sortHeader(vm.F, "opened", T(vm.F.Lang, "table.opened"), false)
+							@sortHeader(vm.F, "site", T(vm.F.Lang, "table.site"), false)
+							<th scope="col">{ T(vm.F.Lang, "table.category") }</th>
+							<th scope="col">{ T(vm.F.Lang, "table.block") }</th>
+							<th scope="col">{ T(vm.F.Lang, "table.contractor") }</th>
+							@sortHeader(vm.F, "response", T(vm.F.Lang, "table.response"), true)
+							@sortHeader(vm.F, "resolution", T(vm.F.Lang, "table.resolution"), true)
+							@sortHeader(vm.F, "priority", T(vm.F.Lang, "table.priority"), false)
+						</tr>
+					</thead>
+					<tbody>
+						for _, r := range vm.Table.Rows {
+							<tr>
+								<td>
+									<a class="sr-link num" href={ templ.SafeURL("#sr-" + i64(r.SRID)) } hx-get={ ticketURL(vm.F, r.SRID) } hx-target="#drawer-body" hx-swap="innerHTML" data-open-drawer>
+										{ i64(r.SRID) }
+									</a>
+								</td>
+								<td class="whitespace-nowrap"><span class="num">{ DateTime(r.OpenedAt) }</span></td>
+								<td>{ SiteLabel(vm.F.Lang, r.Site) }</td>
+								<td class="max-w-[280px]">
+									<div class="truncate">{ Pick(vm.F.Lang, r.Class1AR, r.Class1EN) }</div>
+									<div class="truncate text-xs text-ink-80">{ Pick(vm.F.Lang, r.Class2AR, r.Class2EN) }</div>
+								</td>
+								<td class="whitespace-nowrap"><bdi>{ dash(r.BlockName) }</bdi></td>
+								<td class="max-w-[220px]"><div class="truncate" title={ r.Contractor }><bdi>{ dash(r.Contractor) }</bdi></div></td>
+								<!-- Durations: end-aligned, badge on the inner side so the values stay flush. -->
+								<td class="whitespace-nowrap text-end">
+									@extremeBadge(vm.F.Lang, models.Exceeds(r.ResponseSeconds, vm.K.Fence.RespMin))
+									<span class="qty">{ SecText(vm.F.Lang, r.ResponseSeconds) }</span>
+								</td>
+								<td class="whitespace-nowrap text-end">
+									@extremeBadge(vm.F.Lang, models.Exceeds(r.ResolutionSeconds, vm.K.Fence.ResMin))
+									<span class="qty">{ SecText(vm.F.Lang, r.ResolutionSeconds) }</span>
+								</td>
+								<td class="whitespace-nowrap">
+									<div class="flex items-center gap-1">
+										@priorityChip(vm.F.Lang, r.Priority)
+										if r.Escalated {
+											<span class="pill bg-gold-20 text-ink">{ T(vm.F.Lang, "table.escalated") }</span>
+										}
+									</div>
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			<ul class="md:hidden divide-y divide-ink-10 border-t border-ink-10">
+				for _, r := range vm.Table.Rows {
+					<li class="ticket-card p-4 grid gap-1">
+						<div class="flex items-center gap-2">
+							<a class="sr-link num" href={ templ.SafeURL("#sr-" + i64(r.SRID)) } hx-get={ ticketURL(vm.F, r.SRID) } hx-target="#drawer-body" hx-swap="innerHTML" data-open-drawer>{ i64(r.SRID) }</a>
+							<span class="text-xs text-ink-80 num">{ DateTime(r.OpenedAt) }</span>
+							<span class="ms-auto">
+								@priorityChip(vm.F.Lang, r.Priority)
+							</span>
+						</div>
+						<p class="text-sm">{ Pick(vm.F.Lang, r.Class2AR, r.Class2EN) }</p>
+						<p class="text-xs text-ink-80">
+							{ SiteLabel(vm.F.Lang, r.Site) }
+							if r.BlockName != "" {
+								<span class="text-ink-30" aria-hidden="true">/</span> { r.BlockName }
+							}
+						</p>
+					</li>
+				}
+			</ul>
+		}
+		<nav class="flex items-center gap-2 border-t border-ink-10 px-4 py-3" aria-label={ T(vm.F.Lang, "table.page") }>
+			<span class="text-xs text-ink-80">
+				{ T(vm.F.Lang, "table.page") }
+				<span class="num">{ itoa(vm.Table.Page) }</span>
+				{ T(vm.F.Lang, "table.of") }
+				<span class="num">{ itoa(vm.Table.Pages()) }</span>
+			</span>
+			<div class="ms-auto flex gap-2">
+				if vm.Table.Page > 1 {
+					<a class="btn btn-outline btn-sm" href={ templ.SafeURL(tableURL(vm.F, vm.F.Sort, vm.F.Desc, vm.Table.Page-1)) } hx-get={ tableURL(vm.F, vm.F.Sort, vm.F.Desc, vm.Table.Page-1) } hx-target="#dashboard-content" hx-swap="outerHTML">
+						@Icon("arrow-start", "h-4 w-4 rtl:rotate-180")
+						{ T(vm.F.Lang, "table.prev") }
+					</a>
+				}
+				if vm.Table.Page < vm.Table.Pages() {
+					<a class="btn btn-outline btn-sm" href={ templ.SafeURL(tableURL(vm.F, vm.F.Sort, vm.F.Desc, vm.Table.Page+1)) } hx-get={ tableURL(vm.F, vm.F.Sort, vm.F.Desc, vm.Table.Page+1) } hx-target="#dashboard-content" hx-swap="outerHTML">
+						{ T(vm.F.Lang, "table.next") }
+						@Icon("arrow-end", "h-4 w-4 rtl:rotate-180")
+					</a>
+				}
+			</div>
+		</nav>
+	</section>
+}
+
+templ extremeBadge(lang string, on bool) {
+	if on {
+		<span class="pill bg-fail-10 text-fail me-1" title={ T(lang, "x.badge.hint") }>{ T(lang, "x.badge") }</span>
+	}
+}
+
+func rangeLabel(p models.TicketPage) string {
+	if p.Total == 0 {
+		return "0"
+	}
+	start := (p.Page-1)*p.PageSize + 1
+	end := start + len(p.Rows) - 1
+	return Int(start) + "–" + Int(end)
+}
+
+func dash(s string) string {
+	if s == "" {
+		return "—"
+	}
+	return s
+}
+
+// Count renders a number with the noun form that agrees with it (Arabic:
+// one/two as words, 3–10 plural, 11–99 singular accusative, 100s singular).
+templ Count(lang string, n int, key string, cls string) {
+	if ShowDigit(lang, n) {
+		<span class={ "num", cls }>{ Int(n) }</span> { Noun(lang, n, key) }
+	} else {
+		{ Noun(lang, n, key) }
+	}
+}

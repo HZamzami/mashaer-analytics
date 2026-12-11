@@ -1,0 +1,38 @@
+/* Kidana tokens as plain CSS variables (no Tailwind needed).
+   Brand rule: only lighter tints, never darker shades; hover goes lighter. */
+:root {
+  --kd-font: "Avenir Next Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+
+  --kd-ink: #4C4F53;     /* text, primary buttons */
+  --kd-ink-80: #707276;  /* secondary text, labels */
+  --kd-ink-60: #94959A;  /* hints, placeholders */
+  --kd-ink-30: #C9CACB;  /* input borders */
+  --kd-ink-10: #EDEDEE;  /* card borders, dividers */
+  --kd-ink-5: #F6F6F6;   /* page background, table header */
+
+  --kd-gold: #B59666;    /* primary accent: main CTA, active nav, focus ring */
+  --kd-gold-80: #C4AB85;
+  --kd-gold-50: #DACBB3;
+  --kd-gold-20: #F0EAE0;
+  --kd-gold-10: #F8F5F0; /* row hover */
+
+  --kd-green: #627D4C;   /* pass / accepted */
+  --kd-green-80: #819770;
+  --kd-green-50: #B1BEA6;
+  --kd-green-20: #E0E5DB;
+  --kd-green-10: #EFF2ED;
+
+  --kd-sky: #93BBCA;     /* info, in progress, focus outline */
+  --kd-sky-60: #BED6DF;
+  --kd-sky-30: #DFEBEF;
+  --kd-sky-15: #EFF5F7;
+
+  --kd-fail: #A65A4E;    /* fail / overdue / critical — the only non-brand colour; never pure red */
+  --kd-fail-20: #F2E1DD;
+  --kd-fail-10: #F9F0EE;
+
+  --kd-radius-card: 10px;
+  --kd-radius-control: 8px;
+  --kd-radius-tile: 12px;
+  --kd-control-height: 40px;  /* 44px on touch screens */
+}

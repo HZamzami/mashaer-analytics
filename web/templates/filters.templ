@@ -1,0 +1,364 @@
+package templates
+
+import (
+	"strconv"
+
+	"github.com/HZamzami/mashaer-analytics/internal/models"
+)
+
+// FilterForm is the single source of filter state. Every control change
+// submits the form to /partials/dashboard-content; the server pushes the
+// canonical URL back via HX-Push-Url.
+templ FilterForm(vm PageVM) {
+	<form
+		id="filters"
+		action="/"
+		method="get"
+		role="search"
+		aria-label={ T(vm.F.Lang, "filters.aria") }
+		hx-get="/partials/dashboard-content"
+		hx-target="#dashboard-content"
+		hx-swap="outerHTML"
+		hx-trigger="change[target.id!='f-q'], submit, input changed delay:450ms from:#f-q"
+		hx-sync="this:replace"
+		hx-indicator="#busy"
+	>
+		<input type="hidden" name="lang" value={ vm.F.Lang }/>
+		@SiteTabs(vm, false)
+		<div class="max-w-[1800px] mx-auto px-4 sm:px-6 pt-4 pb-4 grid gap-2" x-data="{ filtersOpen: false, moreOpen: false }" x-bind:class="[filtersOpen && 'filters-open', moreOpen && 'more-open'].filter(Boolean).join(' ')">
+			@ToolsRow(vm)
+			@FilterControls(vm, false)
+			@Chips(vm, false)
+		</div>
+		<noscript><div class="px-6"><button class="btn btn-outline btn-sm" type="submit">Apply</button></div></noscript>
+	</form>
+}
+
+func sortDir(f models.Filter) string {
+	if f.Desc {
+		return "desc"
+	}
+	return "asc"
+}
+
+// SiteTabs are radio inputs styled as the kit's tab nav (gold underline).
+// They double as the quick map jump.
+templ SiteTabs(vm PageVM, oob bool) {
+	<nav id="site-tabs" class="bg-white border-b border-ink-10" if oob { hx-swap-oob="true" }>
+		<div class="relative max-w-[1800px] mx-auto px-4 sm:px-6 flex gap-6 overflow-x-auto [scrollbar-width:none]" role="radiogroup" aria-label={ T(vm.F.Lang, "sites.aria") }>
+			@siteTab(vm, "")
+			for _, s := range models.Sites {
+				@siteTab(vm, s)
+			}
+		</div>
+	</nav>
+}
+
+templ siteTab(vm PageVM, site string) {
+	<label class="site-tab">
+		<input type="radio" name="site" value={ site } class="sr-only" checked?={ vm.F.Site == site }/>
+		<span>
+			{ SiteLabel(vm.F.Lang, site) }
+			<span class="count num">{ Int(vm.SiteCounts[site]) }</span>
+		</span>
+	</label>
+}
+
+// FilterControls is the kit's even-grid filter card (never a wrapping flex row).
+// ToolsRow: free-text search plus the extreme-times controls. It is not
+// swapped on filter changes, so typing keeps focus and caret.
+templ ToolsRow(vm PageVM) {
+	<div class="card filter-bar p-3 flex flex-wrap items-end gap-3">
+		<div class="grow basis-[22rem] min-w-0">
+			<label class="label flex items-center gap-1" for="f-q">
+				{ T(vm.F.Lang, "search") }
+				<span class="text-ink-60 cursor-help" title={ T(vm.F.Lang, "search.hint") }>
+					@Icon("info", "h-3.5 w-3.5")
+					<span class="sr-only">{ T(vm.F.Lang, "search.hint") }</span>
+				</span>
+			</label>
+			<div class="relative">
+				<span class="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-ink-60">
+					@Icon("search", "h-4 w-4")
+				</span>
+				<input
+					id="f-q"
+					type="search"
+					name="q"
+					value={ vm.F.Q }
+					class="input w-full ps-9 pe-9"
+					placeholder={ T(vm.F.Lang, "search.ph") }
+					maxlength="80"
+					autocomplete="off"
+					spellcheck="false"
+					enterkeyhint="search"
+				/>
+				<button
+					type="button"
+					class="search-clear absolute inset-y-0 end-0 flex items-center pe-3 text-ink-60 hover:text-ink"
+					aria-label={ T(vm.F.Lang, "search.clear") }
+					data-clear-filter="q"
+				>
+					@Icon("x", "h-4 w-4")
+				</button>
+			</div>
+		</div>
+		<div class="tools-adv basis-[13rem] grow sm:grow-0">
+			<label class="label flex items-center gap-1" for="f-out">
+				{ T(vm.F.Lang, "out") }
+				<span class="text-ink-60 cursor-help" title={ T(vm.F.Lang, "out.hint") }>
+					@Icon("info", "h-3.5 w-3.5")
+					<span class="sr-only">{ T(vm.F.Lang, "out.hint") }</span>
+				</span>
+			</label>
+			<select id="f-out" name="out" class="input w-full">
+				<option value="">{ T(vm.F.Lang, "out.all") }</option>
+				<option value={ models.OutIgnore } selected?={ vm.F.Out == models.OutIgnore }>{ T(vm.F.Lang, "out.ignore") }</option>
+				<option value={ models.OutOnly } selected?={ vm.F.Out == models.OutOnly }>{ T(vm.F.Lang, "out.only") }</option>
+			</select>
+		</div>
+		<div class="tools-adv basis-[12rem] grow sm:grow-0">
+			<label class="label" for="f-fence">{ T(vm.F.Lang, "fence") }</label>
+			<select id="f-fence" name="fence" class="input w-full" title={ T(vm.F.Lang, "fence.auto.hint") }>
+				<option value="">{ T(vm.F.Lang, "fence.auto") } ({ FencePair(vm.F.Lang, vm.AutoFence) })</option>
+				for _, k := range models.FenceKeys {
+					<option value={ k } selected?={ vm.F.Fence == k }>{ FencePresetLabel(vm.F.Lang, k) }</option>
+				}
+			</select>
+		</div>
+	</div>
+}
+
+templ FilterControls(vm PageVM, oob bool) {
+	<div id="filter-controls" class="card filter-bar p-3 max-md:hidden grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-12 items-end gap-3" if oob { hx-swap-oob="true" }>
+		<input type="hidden" name="sort" value={ vm.F.Sort }/>
+		<input type="hidden" name="dir" value={ sortDir(vm.F) }/>
+		<div class="2xl:col-span-1">
+			<label class="label" for="f-period">{ T(vm.F.Lang, "period") }</label>
+			<select id="f-period" name="period" class="input">
+				<option value="">{ T(vm.F.Lang, "period.all") }</option>
+				for _, p := range models.Periods {
+					<option value={ p } selected?={ vm.F.Period == p }>{ PeriodLabel(vm.F.Lang, p) }</option>
+				}
+			</select>
+		</div>
+		<div class="2xl:col-span-1">
+			<label class="label" for="f-treat">{ T(vm.F.Lang, "treat") }</label>
+			<select id="f-treat" name="treat" class="input">
+				<option value="">{ T(vm.F.Lang, "treat.all") }</option>
+				<option value={ models.TreatKidana } selected?={ vm.F.Treat == models.TreatKidana }>{ TreatLabel(vm.F.Lang, models.TreatKidana) }</option>
+				<option value={ models.TreatExternal } selected?={ vm.F.Treat == models.TreatExternal }>{ TreatLabel(vm.F.Lang, models.TreatExternal) }</option>
+			</select>
+		</div>
+		<div class="2xl:col-span-1">
+			<label class="label" for="f-priority">{ T(vm.F.Lang, "priority") }</label>
+			<select id="f-priority" name="priority" class="input">
+				<option value="">{ T(vm.F.Lang, "priority.all") }</option>
+				<option value="1" selected?={ vm.F.Priority == 1 }>{ T(vm.F.Lang, "priority.1") }</option>
+				<option value="3" selected?={ vm.F.Priority == 3 }>{ T(vm.F.Lang, "priority.3") }</option>
+			</select>
+		</div>
+		<div class="2xl:col-span-1">
+			<label class="label" for="f-source">{ T(vm.F.Lang, "source") }</label>
+			@optionSelect(vm.F.Lang, "f-source", "source", vm.F.Source, vm.Opts.Sources, false, false)
+		</div>
+		<div class="col-span-2 md:col-span-2 xl:col-span-2 2xl:col-span-2">
+			<label class="label" for="f-contractor">{ T(vm.F.Lang, "contractor") }</label>
+			@optionSelect(vm.F.Lang, "f-contractor", "contractor", vm.F.Contractor, vm.Opts.Contractors, false, false)
+		</div>
+		<div class={ "2xl:col-span-1", moreClass(vm.F) }>
+			<label class="label" for="f-c1">{ T(vm.F.Lang, "class1") }</label>
+			@optionSelect(vm.F.Lang, "f-c1", "c1", vm.F.C1, vm.Opts.Class1, true, false)
+		</div>
+		<div class={ "2xl:col-span-1", moreClass(vm.F) }>
+			<label class="label" for="f-c2">{ T(vm.F.Lang, "class2") }</label>
+			@optionSelect(vm.F.Lang, "f-c2", "c2", vm.F.C2, vm.Opts.Class2, true, vm.F.C1 == "" && vm.F.C2 == "")
+		</div>
+		<div class={ "2xl:col-span-1", moreClass(vm.F) }>
+			<label class="label" for="f-c3">{ T(vm.F.Lang, "class3") }</label>
+			@optionSelect(vm.F.Lang, "f-c3", "c3", vm.F.C3, vm.Opts.Class3, true, vm.F.C2 == "" && vm.F.C3 == "")
+		</div>
+		<div class={ "2xl:col-span-1", moreClass(vm.F) }>
+			<label class="label" for="f-c4">{ T(vm.F.Lang, "class4") }</label>
+			@optionSelect(vm.F.Lang, "f-c4", "c4", vm.F.C4, vm.Opts.Class4, true, vm.F.C3 == "" && vm.F.C4 == "")
+		</div>
+		<div class={ "2xl:col-span-1", moreClass(vm.F) }>
+			<label class="label" for="f-from">{ T(vm.F.Lang, "from") }</label>
+			<input id="f-from" type="date" name="from" class="input num" value={ vm.F.From } min="2026-03-01" max="2026-06-30"/>
+		</div>
+		<div class={ "2xl:col-span-1", moreClass(vm.F) }>
+			<label class="label" for="f-to">{ T(vm.F.Lang, "to") }</label>
+			<input id="f-to" type="date" name="to" class="input num" value={ vm.F.To } min="2026-03-01" max="2026-06-30"/>
+		</div>
+	</div>
+}
+
+// moreClass folds the category and date filters away (below 2xl) while
+// none of them is set, so the map sits higher on the page; once one is set
+// they always show.
+func moreClass(f models.Filter) string {
+	if f.C1 != "" || f.C2 != "" || f.C3 != "" || f.C4 != "" || f.From != "" || f.To != "" {
+		return ""
+	}
+	return "more-f"
+}
+
+// optionSelect renders a select whose options carry bilingual labels and
+// counts. Selecting a class level clears the levels beneath it (app.js).
+templ optionSelect(lang, id, name, current string, opts []models.Option, bilingual bool, disabled bool) {
+	<select
+		id={ id }
+		name={ name }
+		class="input"
+		disabled?={ disabled }
+		if disabled {
+			title={ T(lang, "pick.parent") }
+		}
+	>
+		if disabled {
+			<option value="">{ T(lang, "pick.parent") }</option>
+		} else {
+			<option value="">{ T(lang, "any") }</option>
+		}
+		if current != "" && !hasOption(opts, current) {
+			<option value={ current } selected>{ current }</option>
+		}
+		for _, o := range opts {
+			<option value={ o.Value } selected?={ o.Value == current }>
+				if bilingual {
+					{ Pick(lang, o.AR, o.EN) }
+				} else {
+					{ o.Value }
+				}
+				{ " (" + Int(o.Count) + ")" }
+			</option>
+		}
+	</select>
+}
+
+func hasOption(opts []models.Option, v string) bool {
+	for _, o := range opts {
+		if o.Value == v {
+			return true
+		}
+	}
+	return false
+}
+
+type chip struct {
+	Key, Label string
+}
+
+func chips(vm PageVM) []chip {
+	f, l := vm.F, vm.F.Lang
+	var out []chip
+	add := func(key, name, val string) {
+		if val != "" {
+			out = append(out, chip{key, T(l, name) + ": " + val})
+		}
+	}
+	add("period", "period", map[bool]string{true: PeriodLabel(l, f.Period), false: ""}[f.Period != ""])
+	add("treat", "treat", map[bool]string{true: TreatLabel(l, f.Treat), false: ""}[f.Treat != ""])
+	if f.Priority != 0 {
+		add("priority", "priority", T(l, "priority."+strconv.Itoa(f.Priority)))
+	}
+	add("source", "source", f.Source)
+	add("contractor", "contractor", f.Contractor)
+	add("c1", "class1", optLabel(l, vm.Opts.Class1, f.C1))
+	add("c2", "class2", optLabel(l, vm.Opts.Class2, f.C2))
+	add("c3", "class3", optLabel(l, vm.Opts.Class3, f.C3))
+	add("c4", "class4", optLabel(l, vm.Opts.Class4, f.C4))
+	add("from", "from", map[bool]string{true: dmy(f.From), false: ""}[f.From != ""])
+	add("to", "to", map[bool]string{true: dmy(f.To), false: ""}[f.To != ""])
+	if f.Q != "" {
+		add("q", "search", "«"+f.Q+"»")
+	}
+	switch f.Out {
+	case models.OutIgnore:
+		add("out", "out", T(l, "out.ignore"))
+	case models.OutOnly:
+		add("out", "out", T(l, "out.only"))
+	}
+	if f.Fence != "" {
+		add("fence", "fence", FencePresetLabel(l, f.Fence))
+	}
+	return out
+}
+
+func optLabel(lang string, opts []models.Option, v string) string {
+	if v == "" {
+		return ""
+	}
+	for _, o := range opts {
+		if o.Value == v {
+			return Pick(lang, o.AR, o.EN)
+		}
+	}
+	return v
+}
+
+func dmy(d string) string {
+	if len(d) != 10 {
+		return d
+	}
+	return d[8:10] + "/" + d[5:7] + "/" + d[0:4]
+}
+
+// Chips lists active filters (each removable) plus the live result count.
+templ Chips(vm PageVM, oob bool) {
+	<div id="filter-chips" class="flex flex-wrap items-center gap-2 min-h-7" aria-live="polite" if oob { hx-swap-oob="true" }>
+		<p class="text-sm text-ink-80 me-1">
+			@Count(vm.F.Lang, vm.K.Total, "n.request", "font-semibold text-ink")
+			if vm.K.Unmapped > 0 {
+				<span class="text-ink-30 mx-1" aria-hidden="true">/</span>
+				<span class="num">{ Int(vm.K.Unmapped) }</span>
+				{ T(vm.F.Lang, "status.unmapped") }
+			}
+			if vm.K.Relocated > 0 {
+				<span class="text-ink-30 mx-1" aria-hidden="true">/</span>
+				<span title={ T(vm.F.Lang, "status.relocated.hint") }>
+					<span class="num">{ Int(vm.K.Relocated) }</span>
+					{ T(vm.F.Lang, "status.relocated") }
+				</span>
+			}
+		</p>
+		<button
+			type="button"
+			class="md:hidden btn btn-outline btn-sm"
+			x-on:click="filtersOpen = !filtersOpen"
+			x-bind:aria-expanded="filtersOpen"
+			aria-controls="filter-controls"
+		>
+			@Icon("filter", "h-4 w-4")
+			{ T(vm.F.Lang, "filters.toggle") }
+			if n := len(chips(vm)); n > 0 {
+				<span class="num rounded-full bg-gold-20 px-1.5 text-[11px]">{ itoa(n) }</span>
+			}
+		</button>
+		if moreClass(vm.F) != "" {
+			<button
+				type="button"
+				class="hidden md:inline-flex 2xl:hidden btn btn-ghost btn-sm"
+				x-on:click="moreOpen = !moreOpen"
+				x-bind:aria-expanded="moreOpen"
+				aria-controls="filter-controls"
+			>
+				@Icon("filter", "h-4 w-4")
+				<span x-text={ "moreOpen ? '" + T(vm.F.Lang, "more.hide") + "' : '" + T(vm.F.Lang, "more.filters") + "'" }>{ T(vm.F.Lang, "more.filters") }</span>
+			</button>
+		}
+		for _, c := range chips(vm) {
+			<span class="filter-chip">
+				{ c.Label }
+				<button
+					type="button"
+					aria-label={ T(vm.F.Lang, "chips.clear") + " " + c.Label }
+					data-clear-filter={ c.Key }
+				>
+					@Icon("x", "h-3.5 w-3.5")
+				</button>
+			</span>
+		}
+		<span id="busy" class="htmx-indicator text-xs text-ink-60 ms-auto">{ T(vm.F.Lang, "loading") }</span>
+	</div>
+}

@@ -1,0 +1,11 @@
+.git
+.claude
+bin/
+data/
+*.db
+*.db-shm
+*.db-wal
+*.xlsx
+Dockerfile
+compose.yaml
+justfile
