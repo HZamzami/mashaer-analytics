@@ -25,6 +25,9 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck())
+	}
 	addr := flag.String("addr", envOr("ADDR", ":8080"), "listen address")
 	dbPath := flag.String("db", envOr("DB_PATH", "data/mashaer.db"), "SQLite database path")
 	seed := flag.String("seed", envOr("SEED_XLSX", "2nd anal .xlsx"), "workbook imported on start when the database is empty")
@@ -36,7 +39,7 @@ func main() {
 	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
 	if dir := filepath.Dir(*dbPath); dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
 			log.Error("create data dir", "err", err)
 			os.Exit(1)
 		}
@@ -46,7 +49,7 @@ func main() {
 		log.Error("open database", "err", err)
 		os.Exit(1)
 	}
-	defer store.Close()
+	defer func() { _ = store.Close() }()
 
 	if err := autoSeed(context.Background(), store, *seed, *reseed, log); err != nil {
 		log.Warn("seed import failed; the dashboard starts empty — upload a workbook from the UI", "err", err)
@@ -106,11 +109,11 @@ func autoSeed(ctx context.Context, store *db.Store, path string, force bool, log
 		log.Info("database ready", "tickets", n)
 		return nil
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // operator-supplied seed path
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	log.Info("importing seed workbook", "file", path)
 	rep, err := ingest.ImportWorkbook(ctx, store.DB, f, filepath.Base(path))
 	if err != nil {
@@ -225,4 +228,30 @@ func selfFromAddr(addr string) string {
 		port = "8080"
 	}
 	return "http://127.0.0.1:" + port
+}
+
+// healthcheck probes /healthz on ADDR so distroless images need no curl.
+func healthcheck() int {
+	addr := os.Getenv("ADDR")
+	if addr == "" {
+		addr = ":8080"
+	}
+	if addr[0] == ':' {
+		addr = "127.0.0.1" + addr
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/healthz", nil) //nolint:gosec // ADDR is our own listen address
+	if err != nil {
+		return 1
+	}
+	resp, err := http.DefaultClient.Do(req) //nolint:gosec // ADDR is our own listen address
+	if err != nil {
+		return 1
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
 }

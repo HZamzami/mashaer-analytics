@@ -137,7 +137,7 @@ func openMem(t *testing.T) *db.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.Close() })
+	t.Cleanup(func() { _ = s.Close() })
 	return s
 }
 
@@ -146,9 +146,9 @@ func openMem(t *testing.T) *db.Store {
 func buildWorkbook(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	f := excelize.NewFile()
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	sheet := ingest.SRSheet
-	f.SetSheetName("Sheet1", sheet)
+	_ = f.SetSheetName("Sheet1", sheet)
 	header := []any{"Service Request", "Site", "Source", "Status", "Status Date", "Status Description",
 		"Class1", "Class1 English", "Class2", "Class2 English", "LOCATION", "المربع", "المنطقة",
 		"REQUESTOR NO.", "Contractor", "زمن الاستجابه", "Response Esclation", "Resolution Time",
@@ -172,7 +172,7 @@ func buildWorkbook(t *testing.T) *bytes.Buffer {
 		_ = f.SetSheetRow(sheet, cell, &row)
 	}
 	// A benchmarks sheet with a non-default value.
-	f.NewSheet("Sheet12")
+	_, _ = f.NewSheet("Sheet12")
 	_ = f.SetSheetRow("Sheet12", "A2", &[]any{"CSAT", 0.95})
 	buf := &bytes.Buffer{}
 	if err := f.Write(buf); err != nil {
@@ -308,7 +308,7 @@ func TestImportRealWorkbook(t *testing.T) {
 	if err != nil {
 		t.Skipf("workbook not present: %v", err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	s := openMem(t)
 	ctx := context.Background()
 	rep, err := ingest.ImportWorkbook(ctx, s.DB, fh, filepath.Base(path))

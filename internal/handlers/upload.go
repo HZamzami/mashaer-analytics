@@ -19,7 +19,7 @@ func formFile(r *http.Request, name string) (multipart.File, *multipart.FileHead
 	f, fh, err := r.FormFile(name)
 	if err != nil || fh == nil || fh.Size == 0 {
 		if f != nil {
-			f.Close()
+			_ = f.Close()
 		}
 		return nil, nil, false
 	}
@@ -35,7 +35,7 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 	if l := r.URL.Query().Get("lang"); l == "en" {
 		vm.Lang = l
 	}
-	if err := r.ParseMultipartForm(32 << 20); err != nil {
+	if err := r.ParseMultipartForm(32 << 20); err != nil { //nolint:gosec // body capped by MaxBytesReader above
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
 			vm.Errors = append(vm.Errors, fmt.Sprintf("The file is larger than %d MB.", MaxUploadBytes>>20))
@@ -62,7 +62,7 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if hasWB {
-		defer wb.Close()
+		defer func() { _ = wb.Close() }()
 		if ext := strings.ToLower(filepath.Ext(wbh.Filename)); ext != ".xlsx" && ext != ".xlsm" {
 			vm.Errors = append(vm.Errors, fmt.Sprintf("«%s»: the workbook must be an .xlsx file.", wbh.Filename))
 		} else {
@@ -76,7 +76,7 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if hasSV {
-		defer sv.Close()
+		defer func() { _ = sv.Close() }()
 		rep, err := ingest.ImportSurvey(ctx, h.Store.DB, sv, filepath.Base(svh.Filename))
 		if err != nil {
 			vm.Errors = append(vm.Errors, fmt.Sprintf("«%s»: %v", svh.Filename, err))

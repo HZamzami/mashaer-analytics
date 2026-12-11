@@ -40,7 +40,7 @@ func realStore(t *testing.T) *db.Store {
 			seedErr = err
 			return
 		}
-		defer fh.Close()
+		defer func() { _ = fh.Close() }()
 		if _, err := ingest.ImportWorkbook(context.Background(), s.DB, fh, "2nd anal .xlsx"); err != nil {
 			seedErr = err
 			return

@@ -69,7 +69,7 @@ func (r *Renderer) connect() (*rod.Browser, error) {
 	switch {
 	case r.Bin != "":
 		if _, err := os.Stat(r.Bin); err != nil {
-			return nil, fmt.Errorf("%w: CHROME_BIN %q: %v", ErrUnavailable, r.Bin, err)
+			return nil, fmt.Errorf("%w: CHROME_BIN %q: %w", ErrUnavailable, r.Bin, err)
 		}
 		l = l.Bin(r.Bin)
 	default:
@@ -79,12 +79,12 @@ func (r *Renderer) connect() (*rod.Browser, error) {
 	}
 	u, err := l.Launch()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	b := rod.New().ControlURL(u)
 	if err := b.Connect(); err != nil {
 		l.Kill()
-		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	r.browser, r.lnch = b, l
 	r.Log.Info("pdf: browser ready", "bin", l.Get("rod-bin"))
@@ -143,7 +143,7 @@ func (r *Renderer) print(ctx context.Context, b *rod.Browser, url string) ([]byt
 	if err != nil {
 		return nil, fmt.Errorf("pdf: new page: %w", err)
 	}
-	defer page.Close()
+	defer func() { _ = page.Close() }()
 	p := page.Context(ctx)
 
 	// Surface the page's own errors in the server log.

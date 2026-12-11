@@ -77,7 +77,7 @@ const langCookie = "kd_lang"
 func filterFrom(w http.ResponseWriter, r *http.Request) models.Filter {
 	q := r.URL.Query()
 	if lang := q.Get("lang"); lang == "ar" || lang == "en" {
-		http.SetCookie(w, &http.Cookie{Name: langCookie, Value: lang, Path: "/", MaxAge: 365 * 24 * 3600, SameSite: http.SameSiteLaxMode})
+		http.SetCookie(w, &http.Cookie{Name: langCookie, Value: lang, Path: "/", MaxAge: 365 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteLaxMode}) //nolint:gosec // UI language, not a secret; Caddy serves HTTPS
 	} else if c, err := r.Cookie(langCookie); err == nil && (c.Value == "ar" || c.Value == "en") {
 		q.Set("lang", c.Value)
 	}

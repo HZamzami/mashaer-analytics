@@ -1,20 +1,37 @@
+# Local development stack. Start with `just up` (it exports HOST_UID/HOST_GID for you).
+name: mashaer-analytics
+
 services:
   app:
-    build: .
-    image: mashaer-analytics
-    ports:
-      - "${PORT:-8080}:8080"
+    build:
+      context: .
+      target: dev
+    image: mashaer-analytics-dev
+    # Run as the host user so generated files (templ, sqlc, css) are not owned by root.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      ADDR: ":8080"
+      DB_PATH: /app/data/mashaer.db
+      SEED_XLSX: /seed.xlsx
+      CHROME_BIN: /usr/bin/chromium
+      TZ: Asia/Riyadh
     volumes:
-      # SQLite lives in a named volume; it is seeded from the workbook on the
-      # first start (empty database). `just reset` wipes it.
-      - data:/app/data
+      # :z relabels for SELinux (Fedora / Bluefin); harmless elsewhere.
+      - .:/app:z
+      - gocache:/go-cache
+      - gomod:/go-mod
       - type: bind
         source: "${SEED_XLSX:-./2nd anal .xlsx}"
-        target: /app/seed.xlsx
+        target: /seed.xlsx
         read_only: true
     # Chromium (PDF reports) crashes on Docker's default 64 MB /dev/shm.
     shm_size: 512m
-    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
 
 volumes:
-  data:
+  gocache:
+  gomod:

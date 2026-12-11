@@ -6,6 +6,7 @@ data/
 *.db-shm
 *.db-wal
 *.xlsx
-Dockerfile
-compose.yaml
-justfile
+tmp
+backups
+.env
+.env.prod

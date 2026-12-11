@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"math"
 
@@ -18,7 +19,7 @@ func (s *Store) each(ctx context.Context, q string, args []any, scan func(*sql.R
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		if err := scan(rows); err != nil {
 			return err
@@ -88,7 +89,7 @@ func (s *Store) Report(ctx context.Context, f models.Filter) (models.Report, err
 		{"medians", func() error { return s.reportMedians(ctx, src, where, args, &r) }},
 	}
 	for _, st := range steps {
-		if err := st.fn(); err != nil && err != sql.ErrNoRows {
+		if err := st.fn(); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return r, fmt.Errorf("report %s: %w", st.name, err)
 		}
 	}

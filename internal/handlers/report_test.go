@@ -70,7 +70,7 @@ func TestReportPDF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer func() { _ = store.Close() }()
 	if _, err := ingest.ImportWorkbook(context.Background(), store.DB, miniWorkbook(), "mini.xlsx"); err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestReportPDF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	b, _ := io.ReadAll(res.Body)
 	if res.StatusCode == http.StatusServiceUnavailable {
 		t.Skip("no Chromium available")

@@ -1,55 +1,77 @@
-# syntax=docker/dockerfile:1
-# Kidana Mashaer dashboard. `just up` builds and runs this via compose.yaml.
+# syntax=docker/dockerfile:1.7
+#
+# Targets:
+#   dev   – all tooling (Go, templ, sqlc, goose, air, Tailwind, golangci-lint). Used by compose for local work.
+#   build – compiles assets + a static binary.
+#   prod  – Debian slim (not distroless: PDF reports need Chromium), runs as non-root.
+
+ARG GO_VERSION=1.27.5
+
+# ---------------------------------------------------------------- dev
+FROM golang:${GO_VERSION}-trixie AS dev
+
+ARG TARGETARCH=amd64
+ARG TEMPL_VERSION=v0.3.1118
+ARG SQLC_VERSION=1.31.1
+ARG GOOSE_VERSION=v3.30.1
+ARG AIR_VERSION=v1.67.4
+ARG TAILWIND_VERSION=v4.3.5
+ARG GOLANGCI_VERSION=2.15.0
+
+ENV GOBIN=/usr/local/bin \
+    GOFLAGS=-buildvcs=false \
+    GOCACHE=/go-cache \
+    GOMODCACHE=/go-mod \
+    GOPATH=/go-mod/gopath \
+    GOLANGCI_LINT_CACHE=/go-cache/golangci \
+    HOME=/tmp
+
+RUN go install github.com/a-h/templ/cmd/templ@${TEMPL_VERSION} \
+ && go install github.com/pressly/goose/v3/cmd/goose@${GOOSE_VERSION} \
+ && go install github.com/air-verse/air@${AIR_VERSION} \
+ && curl -fsSL "https://github.com/sqlc-dev/sqlc/releases/download/v${SQLC_VERSION}/sqlc_${SQLC_VERSION}_linux_${TARGETARCH}.tar.gz" \
+      | tar -xz -C /usr/local/bin sqlc \
+ && case "$TARGETARCH" in \
+      arm64) tw=arm64 tw_sum=ffcd0d21dbd7c605dc12743ff0c0b47debc963c86b399674084c1c8f2c96ecad ;; \
+      *)     tw=x64   tw_sum=e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc ;; \
+    esac \
+ && curl -fsSL -o /usr/local/bin/tailwindcss \
+      "https://github.com/tailwindlabs/tailwindcss/releases/download/${TAILWIND_VERSION}/tailwindcss-linux-${tw}" \
+ && echo "${tw_sum}  /usr/local/bin/tailwindcss" | sha256sum -c - \
+ && chmod +x /usr/local/bin/tailwindcss \
+ && curl -fsSL "https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_VERSION}/golangci-lint-${GOLANGCI_VERSION}-linux-${TARGETARCH}.tar.gz" \
+      | tar -xz --strip-components=1 -C /usr/local/bin "golangci-lint-${GOLANGCI_VERSION}-linux-${TARGETARCH}/golangci-lint" \
+ && apt-get update && apt-get install -y --no-install-recommends sqlite3 chromium fonts-dejavu-core && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /go-cache /go-mod \
+ # Caches are named volumes; world-writable so the container can run as the host UID.
+ && mkdir -p /go-cache /go-mod /data && chmod 1777 /go-cache /go-mod /data
+
+WORKDIR /app
+EXPOSE 8080
+CMD ["air", "-c", ".air.toml"]
 
 # ---------------------------------------------------------------- build
-FROM golang:1.27 AS build
-WORKDIR /src
-
-# Standalone Tailwind CLI, checksum-verified (same pin as the Makefile).
-ARG TARGETARCH
-ARG TAILWIND_VERSION=v4.1.11
-RUN set -eux; \
-    case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
-      amd64) f=tailwindcss-linux-x64;   sum=64805b84af4292e043ea6f86d242f191c0ac75359c1a498455dfe6c642afdbab ;; \
-      arm64) f=tailwindcss-linux-arm64; sum=0409aa4222969f47fa6f4160fe5387e79bf7269e7afe0e8b22f7532c98e1d314 ;; \
-      *) echo "unsupported architecture" >&2; exit 1 ;; \
-    esac; \
-    curl -fsSL -o /usr/local/bin/tailwindcss "https://github.com/tailwindlabs/tailwindcss/releases/download/${TAILWIND_VERSION}/${f}"; \
-    echo "${sum}  /usr/local/bin/tailwindcss" | sha256sum -c -; \
-    chmod +x /usr/local/bin/tailwindcss
-
-# Modules + the templ CLI at the version go.mod pins.
+FROM dev AS build
+ENV CGO_ENABLED=0
 COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod \
-    go mod download && \
-    go install "github.com/a-h/templ/cmd/templ@$(go list -m -f '{{.Version}}' github.com/a-h/templ)"
-
+RUN go mod download
 COPY . .
-# Regenerate templates and CSS so the image never ships stale output, even if
-# `make generate` wasn't run after an edit.
-RUN templ generate && \
-    tailwindcss -i web/static/css/build.css -o web/static/css/app.min.css --minify
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
+RUN templ generate \
+ && tailwindcss -i web/static/css/build.css -o web/static/css/app.min.css --minify \
+ && go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server \
+ && mkdir -p /out/data
 
-# ---------------------------------------------------------------- runtime
-# Debian rather than distroless: PDF reports need Chromium (go-rod).
-FROM debian:trixie-slim
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends chromium ca-certificates fonts-dejavu-core tzdata && \
-    rm -rf /var/lib/apt/lists/*
-RUN useradd --system --uid 10001 --create-home --home-dir /app app && \
-    mkdir -p /app/data && chown app:app /app/data
-WORKDIR /app
-COPY --from=build /out/server /usr/local/bin/server
-USER app
+# ---------------------------------------------------------------- prod
+FROM debian:trixie-slim AS prod
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends chromium ca-certificates fonts-dejavu-core tzdata \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --system --uid 65532 --create-home --home-dir /home/nonroot nonroot
+COPY --from=build /out/server /server
+COPY --from=build --chown=65532:65532 /out/data /data
 # go-rod adds --no-sandbox itself when it sees /.dockerenv.
-ENV ADDR=:8080 \
-    DB_PATH=/app/data/mashaer.db \
-    SEED_XLSX=/app/seed.xlsx \
-    CHROME_BIN=/usr/bin/chromium \
-    TZ=Asia/Riyadh
+ENV ADDR=:8080 DB_PATH=/data/mashaer.db SEED_XLSX=/seed.xlsx CHROME_BIN=/usr/bin/chromium TZ=Asia/Riyadh
+VOLUME ["/data"]
 EXPOSE 8080
-VOLUME /app/data
-ENTRYPOINT ["server"]
+USER nonroot:nonroot
+ENTRYPOINT ["/server"]

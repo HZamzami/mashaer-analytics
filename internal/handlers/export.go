@@ -36,7 +36,7 @@ func (h *Handler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 
 	bw := bufio.NewWriterSize(w, 64<<10)
-	defer bw.Flush()
+	defer func() { _ = bw.Flush() }()
 	_, _ = bw.WriteString("\uFEFF")
 	cw := csv.NewWriter(bw)
 	pick := func(ar, en string) string { return templates.Pick(l, ar, en) }

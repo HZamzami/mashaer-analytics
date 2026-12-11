@@ -1,4 +1,4 @@
-/* Build entry for the standalone Tailwind CLI (`make css`).
+/* Build entry for the standalone Tailwind CLI (`just css`).
    Output: app.min.css — committed and embedded, so the server needs no Node
    and the browser never compiles CSS. */
 @import "./kidana.css"; /* contains @import "tailwindcss" + the kit @theme */

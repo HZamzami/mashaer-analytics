@@ -24,7 +24,7 @@ func precisionCounts(t *testing.T, s *db.Store) map[string]int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	got := map[string]int{}
 	for rows.Next() {
 		var p string
@@ -105,13 +105,13 @@ func TestLocationMigration(t *testing.T) {
 	if _, err := legacy.DB.Exec(`DELETE FROM locations`); err != nil {
 		t.Fatal(err)
 	}
-	legacy.Close()
+	_ = legacy.Close()
 
 	upgraded, err := db.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer upgraded.Close()
+	defer func() { _ = upgraded.Close() }()
 	checkPrecision(t, upgraded)
 	var n int
 	if err := upgraded.DB.QueryRow(`SELECT COUNT(*) FROM locations WHERE kind = 'point'`).Scan(&n); err != nil || n != 661 {

@@ -1,0 +1,35 @@
+# Production stack. The server's shared Caddy proxies mashaer.<domain> to
+# 127.0.0.1:8081 (see README "Deploy"). The database is seeded from the
+# workbook on first start (empty database).
+#
+#   just prod
+name: mashaer-prod
+
+services:
+  app:
+    build:
+      context: .
+      target: prod
+    image: mashaer-analytics:latest
+    restart: unless-stopped
+    env_file:
+      - path: .env.prod
+        required: false
+    volumes:
+      - app_data:/data
+      - type: bind
+        source: "${SEED_XLSX:-./2nd anal .xlsx}"
+        target: /seed.xlsx
+        read_only: true
+    ports:
+      - "127.0.0.1:${APP_PORT:-8081}:8080"
+    shm_size: 512m
+    healthcheck:
+      test: ["CMD", "/server", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  app_data:

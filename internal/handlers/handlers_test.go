@@ -39,8 +39,8 @@ func repoFile(name string) string {
 // miniWorkbook is used when the real dataset is absent.
 func miniWorkbook() *bytes.Buffer {
 	f := excelize.NewFile()
-	defer f.Close()
-	f.SetSheetName("Sheet1", ingest.SRSheet)
+	defer func() { _ = f.Close() }()
+	_ = f.SetSheetName("Sheet1", ingest.SRSheet)
 	_ = f.SetSheetRow(ingest.SRSheet, "A1", &[]any{"Service Request", "Site", "Source", "Class1", "Class1 English", "Class2", "Class2 English",
 		"المربع", "Contractor", "زمن الاستجابه", "Resolution Time", "Latitude(Y)", "Longitude(X)", "Internal Priority",
 		"تاريخ فتح البلاغ", "تاريخ المعالجة", "Treat", "REQUESTOR NO."})
@@ -74,7 +74,7 @@ func server(t *testing.T) *httptest.Server {
 		}
 		var r io.Reader
 		if fh, err := os.Open(repoFile("2nd anal .xlsx")); err == nil {
-			defer fh.Close()
+			defer func() { _ = fh.Close() }()
 			r, real = fh, true
 		} else {
 			r = miniWorkbook()
@@ -103,7 +103,7 @@ func get(t *testing.T, path string, hdr ...string) (*http.Response, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	b, _ := io.ReadAll(res.Body)
 	return res, string(b)
 }
@@ -294,12 +294,12 @@ func upload(t *testing.T, field, name string, content []byte) (*http.Response, s
 		fw, _ := mw.CreateFormFile(field, name)
 		_, _ = fw.Write(content)
 	}
-	mw.Close()
+	_ = mw.Close()
 	res, err := http.Post(server(t).URL+"/upload?lang=en", mw.FormDataContentType(), &buf)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	b, _ := io.ReadAll(res.Body)
 	return res, string(b)
 }

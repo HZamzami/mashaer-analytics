@@ -84,7 +84,7 @@ func (h *Handler) ReportPDF(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"; filename*=UTF-8''%s`, name, url.PathEscape(name)))
 	w.Header().Set("Content-Length", strconv.Itoa(len(b)))
 	w.Header().Set("Cache-Control", "private, no-store")
-	_, _ = w.Write(b)
+	_, _ = w.Write(b) //nolint:gosec // PDF bytes from Chromium, sent as an attachment
 }
 
 // pdfUnavailable answers 503 with a bilingual page that links to the HTML

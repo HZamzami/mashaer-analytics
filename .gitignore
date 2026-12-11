@@ -3,3 +3,9 @@ data/
 *.db
 *.db-shm
 *.db-wal
+tmp/
+backups/
+.env
+.env.prod
+# source workbooks hold operational data; mount them, never commit them
+*.xlsx

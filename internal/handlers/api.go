@@ -8,7 +8,7 @@ import (
 func writeJSON(w http.ResponseWriter, contentType string, body []byte) {
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Cache-Control", "no-cache")
-	_, _ = w.Write(body)
+	_, _ = w.Write(body) //nolint:gosec // JSON built by the server, sent as application/json
 }
 
 // TicketsGeoJSON serves mapped tickets in the filter as GeoJSON points.

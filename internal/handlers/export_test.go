@@ -48,7 +48,7 @@ func TestExportCSV(t *testing.T) {
 	_, all := get(t, "/export.csv?lang=en")
 	_, only := get(t, "/export.csv?lang=en&out=only")
 	_, q := get(t, "/export.csv?lang=en&q="+url.QueryEscape("مكيف"))
-	if !(strings.Count(only, "\n") < strings.Count(all, "\n") && strings.Count(q, "\n") < strings.Count(all, "\n")) {
+	if strings.Count(only, "\n") >= strings.Count(all, "\n") || strings.Count(q, "\n") >= strings.Count(all, "\n") {
 		t.Error("filters were not applied to the CSV")
 	}
 	if real && !strings.Contains(only, ",yes") {
