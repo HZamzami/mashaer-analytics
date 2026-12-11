@@ -5,27 +5,31 @@ package db
 import (
 	"context"
 	"database/sql"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"math"
 	"net/url"
 	"sort"
 	"strings"
 
+	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite"
 
+	"github.com/HZamzami/mashaer-analytics/internal/db/gen"
 	"github.com/HZamzami/mashaer-analytics/internal/geo"
 	"github.com/HZamzami/mashaer-analytics/internal/ingest"
 	"github.com/HZamzami/mashaer-analytics/internal/models"
 )
 
-//go:embed schema.sql
-var schemaSQL string
+//go:embed migrations/*.sql
+var migrations embed.FS
 
-// Store wraps the database handle.
+// Store wraps the database handle and its sqlc queries.
 type Store struct {
 	DB *sql.DB
+	Q  *gen.Queries
 }
 
 // Open opens (creating if needed) the SQLite database at path with WAL,
@@ -47,35 +51,26 @@ func Open(path string) (*Store, error) {
 	if path == ":memory:" {
 		sqlDB.SetMaxOpenConns(1)
 	}
-	if _, err := sqlDB.Exec(schemaSQL); err != nil {
-		sqlDB.Close()
-		return nil, fmt.Errorf("apply schema: %w", err)
-	}
 	if err := migrate(sqlDB); err != nil {
-		sqlDB.Close()
+		_ = sqlDB.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
-	return &Store{DB: sqlDB}, nil
+	return &Store{DB: sqlDB, Q: gen.New(sqlDB)}, nil
 }
 
-// migrate brings databases created by older builds up to the current schema.
+// migrate applies the goose migrations, then derives anything an older build
+// left empty (map positions, search text).
 func migrate(db *sql.DB) error {
-	for _, c := range []struct{ name, def string }{
-		{"search_norm", "TEXT"},
-		{"rep_lat", "REAL"},
-		{"rep_lon", "REAL"},
-		{"geo_precision", "TEXT NOT NULL DEFAULT ''"},
-		{"geo_offset_m", "REAL"},
-	} {
-		var n int
-		if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('tickets') WHERE name = ?`, c.name).Scan(&n); err != nil {
-			return err
-		}
-		if n == 0 {
-			if _, err := db.Exec(`ALTER TABLE tickets ADD COLUMN ` + c.name + ` ` + c.def); err != nil {
-				return err
-			}
-		}
+	sub, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		return err
+	}
+	p, err := goose.NewProvider(goose.DialectSQLite3, db, sub)
+	if err != nil {
+		return err
+	}
+	if _, err := p.Up(context.Background()); err != nil {
+		return err
 	}
 	if err := migrateLocations(db); err != nil {
 		return fmt.Errorf("locations: %w", err)
@@ -89,7 +84,7 @@ func migrate(db *sql.DB) error {
 // so any such row triggers a full rebuild.
 func migrateLocations(db *sql.DB) error {
 	var pending int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM tickets WHERE geo_precision = ''`).Scan(&pending); err != nil || pending == 0 {
+	if err := db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM tickets WHERE geo_precision = ''`).Scan(&pending); err != nil || pending == 0 {
 		return err
 	}
 	ctx := context.Background()
@@ -113,26 +108,17 @@ func (s *Store) Close() error { return s.DB.Close() }
 
 // Count returns the number of tickets.
 func (s *Store) Count(ctx context.Context) (int, error) {
-	var n int
-	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM tickets`).Scan(&n)
-	return n, err
+	n, err := s.Q.CountTickets(ctx)
+	return int(n), err
 }
 
 // Meta returns the meta key/value table.
 func (s *Store) Meta(ctx context.Context) map[string]string {
 	out := map[string]string{}
-	rows, err := s.DB.QueryContext(ctx, `SELECT key, value FROM meta`)
-	if err != nil {
-		return out
+	rows, _ := s.Q.ListMeta(ctx) // best effort: an empty map is still usable
+	for _, r := range rows {
+		out[r.Key] = r.Value
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var k, v string
-		if rows.Scan(&k, &v) == nil {
-			out[k] = v
-		}
-	}
-	_ = rows.Err() // best effort: a partial map is still usable
 	return out
 }
 
@@ -142,19 +128,10 @@ func BenchKey(key, period, party string) string { return key + "|" + period + "|
 // Benchmarks returns all benchmark values keyed by BenchKey.
 func (s *Store) Benchmarks(ctx context.Context) map[string]float64 {
 	out := map[string]float64{}
-	rows, err := s.DB.QueryContext(ctx, `SELECT key, period, party, value FROM benchmarks`)
-	if err != nil {
-		return out
+	rows, _ := s.Q.ListBenchmarks(ctx) // best effort: an empty map is still usable
+	for _, r := range rows {
+		out[BenchKey(r.Key, r.Period, r.Party)] = r.Value
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var k, p, pa string
-		var v float64
-		if rows.Scan(&k, &p, &pa, &v) == nil {
-			out[BenchKey(k, p, pa)] = v
-		}
-	}
-	_ = rows.Err() // best effort: a partial map is still usable
 	return out
 }
 
@@ -164,14 +141,6 @@ func ptr(n sql.NullFloat64) *float64 {
 	}
 	v := math.Round(n.Float64*100) / 100
 	return &v
-}
-
-// rawPtr is ptr without rounding (ptr's 2 decimals suit minutes, not coordinates).
-func rawPtr(n sql.NullFloat64) *float64 {
-	if !n.Valid {
-		return nil
-	}
-	return &n.Float64
 }
 
 func iptr(n sql.NullInt64) *int64 {
@@ -287,7 +256,7 @@ const rowCols = `sr_id, site, opened_at, class1_ar, class1_en, class2_ar, class2
 priority, treat, response_seconds, resolution_seconds, (response_escalation <> '' OR resolution_escalation <> ''), period`
 
 func scanRows(rows *sql.Rows) ([]models.TicketRow, error) {
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []models.TicketRow
 	for rows.Next() {
 		var r models.TicketRow
@@ -329,37 +298,33 @@ func (s *Store) Tickets(ctx context.Context, f models.Filter, pageSize int) (mod
 
 // Ticket loads one service request; sql.ErrNoRows when absent.
 func (s *Store) Ticket(ctx context.Context, id int64) (models.Ticket, error) {
-	var t models.Ticket
-	var statusDate, dispatched, resolved, surveyAt sql.NullString
-	var resp, res, life, csat, ces, speed sql.NullInt64
-	var repLat, repLon, offset sql.NullFloat64
-	err := s.DB.QueryRowContext(ctx, `
-SELECT sr_id, site, source, status, status_desc, status_date, class1_ar, class1_en, class2_ar, class2_en,
-       class3_ar, class3_en, class4_ar, class4_en, work_zone, location_code, block_name, zone_name, asset_id,
-       requestor_phone, contract_code, contractor, reported_name, reported_by, response_seconds,
-       response_escalation, resolution_seconds, resolution_escalation, reporting_entity, details_ar,
-       lat, lon, geo_valid, priority, external_ticket_id, handling_party_ar, treat, opened_at,
-       dispatched_at, resolved_at, lifespan_seconds, period, csat_score, ces_score, speed_score, survey_at,
-       rep_lat, rep_lon, geo_precision, geo_offset_m,
-       COALESCE((SELECT reports FROM locations l WHERE l.site = tickets.site AND l.location_code = tickets.location_code), 0),
-       COALESCE((SELECT support FROM locations l WHERE l.site = tickets.site AND l.location_code = tickets.location_code), 0)
-FROM tickets WHERE sr_id = ?`, id).Scan(
-		&t.SRID, &t.Site, &t.Source, &t.Status, &t.StatusDesc, &statusDate, &t.Class1AR, &t.Class1EN,
-		&t.Class2AR, &t.Class2EN, &t.Class3AR, &t.Class3EN, &t.Class4AR, &t.Class4EN, &t.WorkZone,
-		&t.LocationCode, &t.BlockName, &t.ZoneName, &t.AssetID, &t.RequestorPhone, &t.ContractCode,
-		&t.Contractor, &t.ReportedName, &t.ReportedBy, &resp, &t.ResponseEscalation, &res,
-		&t.ResolutionEscalation, &t.ReportingEntity, &t.DetailsAR, &t.Lat, &t.Lon, &t.GeoValid,
-		&t.Priority, &t.ExternalTicketID, &t.HandlingPartyAR, &t.Treat, &t.OpenedAt, &dispatched,
-		&resolved, &life, &t.Period, &csat, &ces, &speed, &surveyAt,
-		&repLat, &repLon, &t.GeoPrecision, &offset, &t.LocReports, &t.LocSupport)
+	r, err := s.Q.GetTicket(ctx, id)
 	if err != nil {
-		return t, err
+		return models.Ticket{}, err
 	}
-	t.RepLat, t.RepLon, t.GeoOffsetM = rawPtr(repLat), rawPtr(repLon), rawPtr(offset)
-	t.StatusDate, t.DispatchedAt, t.ResolvedAt, t.SurveyAt = statusDate.String, dispatched.String, resolved.String, surveyAt.String
-	t.ResponseSeconds, t.ResolutionSeconds, t.LifespanSeconds = iptr(resp), iptr(res), iptr(life)
-	t.CSAT, t.CES, t.Speed = iptr(csat), iptr(ces), iptr(speed)
-	return t, nil
+	return models.Ticket{
+		SRID: r.SrID, Site: r.Site, Source: r.Source, Status: r.Status, StatusDesc: r.StatusDesc,
+		StatusDate: deref(r.StatusDate), Class1AR: r.Class1Ar, Class1EN: r.Class1En,
+		Class2AR: r.Class2Ar, Class2EN: r.Class2En, Class3AR: r.Class3Ar, Class3EN: r.Class3En,
+		Class4AR: r.Class4Ar, Class4EN: r.Class4En, WorkZone: r.WorkZone, LocationCode: r.LocationCode,
+		BlockName: r.BlockName, ZoneName: r.ZoneName, AssetID: r.AssetID, RequestorPhone: r.RequestorPhone,
+		ContractCode: r.ContractCode, Contractor: r.Contractor, ReportedName: r.ReportedName, ReportedBy: r.ReportedBy,
+		ResponseSeconds: r.ResponseSeconds, ResponseEscalation: r.ResponseEscalation,
+		ResolutionSeconds: r.ResolutionSeconds, ResolutionEscalation: r.ResolutionEscalation,
+		ReportingEntity: r.ReportingEntity, DetailsAR: r.DetailsAr, Lat: r.Lat, Lon: r.Lon, GeoValid: r.GeoValid != 0,
+		Priority: int(r.Priority), ExternalTicketID: r.ExternalTicketID, HandlingPartyAR: r.HandlingPartyAr,
+		Treat: r.Treat, OpenedAt: r.OpenedAt, DispatchedAt: deref(r.DispatchedAt), ResolvedAt: deref(r.ResolvedAt),
+		LifespanSeconds: r.LifespanSeconds, Period: r.Period, CSAT: r.CsatScore, CES: r.CesScore, Speed: r.SpeedScore,
+		SurveyAt: deref(r.SurveyAt), RepLat: r.RepLat, RepLon: r.RepLon, GeoPrecision: r.GeoPrecision,
+		GeoOffsetM: r.GeoOffsetM, LocReports: int(r.LocReports), LocSupport: int(r.LocSupport),
+	}, nil
+}
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }
 
 func namedCounts(ctx context.Context, db *sql.DB, q string, args ...any) ([]models.NamedCount, error) {
@@ -367,7 +332,7 @@ func namedCounts(ctx context.Context, db *sql.DB, q string, args ...any) ([]mode
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []models.NamedCount
 	for rows.Next() {
 		var n models.NamedCount
@@ -419,7 +384,7 @@ FROM `+src+where, append([]any{site, block}, args...)...).Scan(
 			d.ByPeriod[p] = n
 		}
 	}
-	rows.Close()
+	_ = rows.Close() //nolint:sqlclosecheck // rows is reused for the next query
 	if err := rows.Err(); err != nil {
 		return d, err
 	}
@@ -444,22 +409,15 @@ FROM `+src+where, append([]any{site, block}, args...)...).Scan(
 // whole dataset. Colour slots follow the entity, not the filtered rank, so a
 // filter never repaints a category.
 func (s *Store) CategorySlots(ctx context.Context) ([]models.Option, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT class1_en, MAX(class1_ar), COUNT(*) FROM tickets
-		WHERE class1_en <> '' GROUP BY class1_en ORDER BY COUNT(*) DESC, class1_en LIMIT 3`)
+	rows, err := s.Q.CategorySlots(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []models.Option
-	for rows.Next() {
-		var o models.Option
-		if err := rows.Scan(&o.Value, &o.AR, &o.Count); err != nil {
-			return nil, err
-		}
-		o.EN = o.Value
-		out = append(out, o)
+	for _, r := range rows {
+		out = append(out, models.Option{Value: r.Class1En, EN: r.Class1En, AR: r.Class1Ar, Count: int(r.N)})
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // ---------------------------------------------------------------- GeoJSON
@@ -510,7 +468,7 @@ func (s *Store) TicketsGeoJSON(ctx context.Context, f models.Filter) ([]byte, er
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := fc{Type: "FeatureCollection", Features: []feature{}}
 	var delays []float64
 	for rows.Next() {
@@ -622,13 +580,13 @@ FROM `+src+w+` GROUP BY site, block_name ORDER BY site, block_name`, args...)
 		a := &agg{}
 		var k blockKey
 		if err := rows.Scan(&k.site, &k.block, &a.zone, &a.count, &a.p1, &a.resp, &a.res, &a.esc, &a.csat); err != nil {
-			rows.Close()
+			_ = rows.Close() //nolint:sqlclosecheck // early return inside the scan loop
 			return nil, err
 		}
 		blocks[k] = a
 		order = append(order, k)
 	}
-	rows.Close()
+	_ = rows.Close() //nolint:sqlclosecheck // rows is reused for the next query
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -652,7 +610,7 @@ SELECT site, block_name, ar, en FROM (
 			}
 		}
 	}
-	rows.Close()
+	_ = rows.Close() //nolint:sqlclosecheck // rows is reused for the next query
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -670,7 +628,7 @@ SELECT site, block_name, ar, en FROM (
 			}
 		}
 	}
-	rows.Close()
+	_ = rows.Close() //nolint:sqlclosecheck // rows is reused for the next query
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -737,7 +695,7 @@ func (s *Store) options(ctx context.Context, f models.Filter, valCol, arCol stri
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []models.Option
 	for rows.Next() {
 		var o models.Option
@@ -829,7 +787,7 @@ func (s *Store) Charts(ctx context.Context, f models.Filter) (models.ChartData, 
 			cd.Daily = append(cd.Daily, p)
 		}
 	}
-	rows.Close()
+	_ = rows.Close() //nolint:sqlclosecheck // rows is reused for the next query
 	if err := rows.Err(); err != nil {
 		return cd, err
 	}
@@ -855,7 +813,7 @@ func (s *Store) Charts(ctx context.Context, f models.Filter) (models.ChartData, 
 			total += n
 		}
 	}
-	rows.Close()
+	_ = rows.Close() //nolint:sqlclosecheck // rows is reused for the next query
 	if err := rows.Err(); err != nil {
 		return cd, err
 	}
@@ -913,7 +871,7 @@ func (s *Store) Charts(ctx context.Context, f models.Filter) (models.ChartData, 
 			cd.Contractor = append(cd.Contractor, c)
 		}
 	}
-	rows.Close()
+	_ = rows.Close() //nolint:sqlclosecheck // rows is reused for the next query
 	if err := rows.Err(); err != nil {
 		return cd, err
 	}
@@ -992,7 +950,7 @@ func (s *Store) SiteCounts(ctx context.Context, f models.Filter) (map[string]int
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := map[string]int{"": 0}
 	for rows.Next() {
 		var site string
@@ -1008,7 +966,6 @@ func (s *Store) SiteCounts(ctx context.Context, f models.Filter) (map[string]int
 
 // BlockSite returns the site where a block name occurs most often ("" if none).
 func (s *Store) BlockSite(ctx context.Context, block string) string {
-	var site string
-	_ = s.DB.QueryRowContext(ctx, `SELECT site FROM tickets WHERE block_name = ? GROUP BY site ORDER BY COUNT(*) DESC LIMIT 1`, block).Scan(&site)
+	site, _ := s.Q.BlockSite(ctx, block)
 	return site
 }

@@ -2,19 +2,12 @@ package ingest
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
 
+	"github.com/HZamzami/mashaer-analytics/internal/db/gen"
 	"github.com/HZamzami/mashaer-analytics/internal/geo"
 )
-
-// DBTX is satisfied by *sql.DB and *sql.Tx.
-type DBTX interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-	PrepareContext(ctx context.Context, query string) (*sql.Stmt, error)
-}
 
 // locKey joins site and location code; "" when the ticket names no location.
 func locKey(site, code string) string {
@@ -29,63 +22,49 @@ func locKey(site, code string) string {
 // geo_precision and geo_offset_m (rules: internal/geo/locate.go). It reads
 // only rep_lat/rep_lon, so running it again gives the same result. Run it in
 // the import transaction so the map never shows half-corrected positions.
-func RefreshLocations(ctx context.Context, db DBTX) error {
-	rows, err := db.QueryContext(ctx, `SELECT sr_id, site, location_code, rep_lat, rep_lon FROM tickets`)
+func RefreshLocations(ctx context.Context, db gen.DBTX) error {
+	q := gen.New(db)
+	rows, err := q.ListReportedPositions(ctx)
 	if err != nil {
 		return err
 	}
-	var reports []geo.Report
-	for rows.Next() {
-		var r geo.Report
-		var site, code string
-		var lat, lon sql.NullFloat64
-		if err := rows.Scan(&r.ID, &site, &code, &lat, &lon); err != nil {
-			rows.Close()
-			return err
+	reports := make([]geo.Report, 0, len(rows))
+	for _, row := range rows {
+		r := geo.Report{ID: row.SrID, Key: locKey(row.Site, row.LocationCode)}
+		if row.RepLat != nil {
+			r.Point.Lat = *row.RepLat
 		}
-		r.Key = locKey(site, code)
-		r.Point = geo.Point{Lon: lon.Float64, Lat: lat.Float64}
-		r.Valid = lat.Valid && lon.Valid && ValidMashaerCoord(lat.Float64, lon.Float64)
+		if row.RepLon != nil {
+			r.Point.Lon = *row.RepLon
+		}
+		r.Valid = row.RepLat != nil && row.RepLon != nil && ValidMashaerCoord(r.Point.Lat, r.Point.Lon)
 		reports = append(reports, r)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
 	}
 
 	places, fixes := geo.Locate(reports)
 
-	if _, err := db.ExecContext(ctx, `DELETE FROM locations`); err != nil {
+	if err := q.DeleteLocations(ctx); err != nil {
 		return err
 	}
-	ins, err := db.PrepareContext(ctx, `INSERT INTO locations(site, location_code, lat, lon, reports, support, spread_m, kind)
-		VALUES (?,?,?,?,?,?,?,?)`)
-	if err != nil {
-		return err
-	}
-	defer ins.Close()
 	for _, p := range places {
 		site, code, _ := strings.Cut(p.Key, "\x1f")
-		var lat, lon, spread any
+		loc := gen.InsertLocationParams{Site: site, LocationCode: code, Reports: int64(p.Reports), Support: int64(p.Support), Kind: p.Kind}
 		if p.Reports > 0 {
-			lat, lon, spread = p.Point.Lat, p.Point.Lon, p.SpreadM
+			lat, lon, spread := p.Point.Lat, p.Point.Lon, p.SpreadM
+			loc.Lat, loc.Lon, loc.SpreadM = &lat, &lon, &spread
 		}
-		if _, err := ins.ExecContext(ctx, site, code, lat, lon, p.Reports, p.Support, spread, p.Kind); err != nil {
+		if err := q.InsertLocation(ctx, loc); err != nil {
 			return fmt.Errorf("location %q: %w", p.Key, err)
 		}
 	}
 
-	upd, err := db.PrepareContext(ctx, `UPDATE tickets SET lat = ?, lon = ?, geo_valid = ?, geo_precision = ?, geo_offset_m = ? WHERE sr_id = ?`)
-	if err != nil {
-		return err
-	}
-	defer upd.Close()
 	for _, f := range fixes {
-		var off any
+		pos := gen.SetTicketPositionParams{Lat: f.Point.Lat, Lon: f.Point.Lon, GeoValid: boolInt(f.Valid), GeoPrecision: f.Precision, SrID: f.ID}
 		if f.OffsetM > 0 {
-			off = f.OffsetM
+			off := f.OffsetM
+			pos.GeoOffsetM = &off
 		}
-		if _, err := upd.ExecContext(ctx, f.Point.Lat, f.Point.Lon, f.Valid, f.Precision, off, f.ID); err != nil {
+		if err := q.SetTicketPosition(ctx, pos); err != nil {
 			return fmt.Errorf("ticket %d: %w", f.ID, err)
 		}
 	}

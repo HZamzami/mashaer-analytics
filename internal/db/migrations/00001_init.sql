@@ -1,5 +1,5 @@
--- Kidana Mashaer operational dashboard schema (SQLite, modernc.org/sqlite).
--- Applied idempotently on every start.
+-- +goose Up
+-- Baseline schema. IF NOT EXISTS lets databases created before goose adopt it.
 
 CREATE TABLE IF NOT EXISTS tickets (
     sr_id                 INTEGER PRIMARY KEY,

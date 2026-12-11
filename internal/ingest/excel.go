@@ -19,6 +19,7 @@ import (
 
 	"github.com/xuri/excelize/v2"
 
+	"github.com/HZamzami/mashaer-analytics/internal/db/gen"
 	"github.com/HZamzami/mashaer-analytics/internal/models"
 )
 
@@ -249,34 +250,6 @@ func (r *Report) skip(reason string) {
 	}
 }
 
-const upsertSQL = `
-INSERT INTO tickets (
-  sr_id, site, source, status, status_desc, status_date,
-  class1_ar, class1_en, class2_ar, class2_en, class3_ar, class3_en, class4_ar, class4_en,
-  work_zone, location_code, block_name, zone_name, asset_id, requestor_phone,
-  contract_code, contractor, reported_name, reported_by,
-  response_seconds, response_escalation, resolution_seconds, resolution_escalation,
-  reporting_entity, details_ar, lat, lon, geo_valid, priority, external_ticket_id,
-  handling_party_ar, treat, opened_at, dispatched_at, resolved_at, lifespan_seconds, period, rep_lat, rep_lon, imported_at
-) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
-ON CONFLICT(sr_id) DO UPDATE SET
-  search_norm=NULL, site=excluded.site, source=excluded.source, status=excluded.status, status_desc=excluded.status_desc,
-  status_date=excluded.status_date, class1_ar=excluded.class1_ar, class1_en=excluded.class1_en,
-  class2_ar=excluded.class2_ar, class2_en=excluded.class2_en, class3_ar=excluded.class3_ar,
-  class3_en=excluded.class3_en, class4_ar=excluded.class4_ar, class4_en=excluded.class4_en,
-  work_zone=excluded.work_zone, location_code=excluded.location_code, block_name=excluded.block_name,
-  zone_name=excluded.zone_name, asset_id=excluded.asset_id, requestor_phone=excluded.requestor_phone,
-  contract_code=excluded.contract_code, contractor=excluded.contractor, reported_name=excluded.reported_name,
-  reported_by=excluded.reported_by, response_seconds=excluded.response_seconds,
-  response_escalation=excluded.response_escalation, resolution_seconds=excluded.resolution_seconds,
-  resolution_escalation=excluded.resolution_escalation, reporting_entity=excluded.reporting_entity,
-  details_ar=excluded.details_ar, lat=excluded.lat, lon=excluded.lon, geo_valid=excluded.geo_valid,
-  priority=excluded.priority, external_ticket_id=excluded.external_ticket_id,
-  handling_party_ar=excluded.handling_party_ar, treat=excluded.treat, opened_at=excluded.opened_at,
-  dispatched_at=excluded.dispatched_at, resolved_at=excluded.resolved_at,
-  lifespan_seconds=excluded.lifespan_seconds, period=excluded.period, imported_at=excluded.imported_at,
-  rep_lat=excluded.rep_lat, rep_lon=excluded.rep_lon, geo_precision='', geo_offset_m=NULL`
-
 func nullTime(raw string) (sql.NullString, time.Time, bool) {
 	t, ok := ParseTime(raw)
 	if !ok {
@@ -328,11 +301,11 @@ func findSRSheet(f *excelize.File) (string, error) {
 				seen[headerFields[HeaderKey(c)]] = true
 			}
 			if seen["sr_id"] && seen["lat"] && seen["opened_at"] {
-				rows.Close()
+				_ = rows.Close()
 				return name, nil
 			}
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
 	return "", fmt.Errorf("no sheet named %q and no sheet with Service Request / Latitude(Y) / تاريخ فتح البلاغ columns", SRSheet)
 }
@@ -348,7 +321,7 @@ func ImportWorkbook(ctx context.Context, db *sql.DB, r io.Reader, source string)
 	if err != nil {
 		return rep, fmt.Errorf("the file is not a readable .xlsx workbook: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	sheet, err := findSRSheet(f)
 	if err != nil {
@@ -358,7 +331,7 @@ func ImportWorkbook(ctx context.Context, db *sql.DB, r io.Reader, source string)
 	if err != nil {
 		return rep, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	if !rows.Next() {
 		return rep, errors.New("the service request sheet is empty")
@@ -390,11 +363,7 @@ func ImportWorkbook(ctx context.Context, db *sql.DB, r io.Reader, source string)
 		return rep, err
 	}
 	defer tx.Rollback() //nolint:errcheck
-	stmt, err := tx.PrepareContext(ctx, upsertSQL)
-	if err != nil {
-		return rep, err
-	}
-	defer stmt.Close()
+	q := gen.New(tx)
 
 	line := 1
 	for rows.Next() {
@@ -453,19 +422,23 @@ func ImportWorkbook(ctx context.Context, db *sql.DB, r io.Reader, source string)
 		period := PeriodFor(openedT)
 		site := strings.ToUpper(get("site"))
 
-		_, err = stmt.ExecContext(ctx,
-			srid, site, get("source"), get("status"), get("status_desc"), statusDate,
-			get("class1_ar"), get("class1_en"), get("class2_ar"), get("class2_en"),
-			get("class3_ar"), get("class3_en"), get("class4_ar"), get("class4_en"),
-			get("work_zone"), get("location_code"), get("block_name"), get("zone_name"),
-			get("asset_id"), NormalizePhone(get("requestor_phone")),
-			get("contract_code"), get("contractor"), get("reported_name"), get("reported_by"),
-			ParseDuration(get("response")), get("response_escalation"),
-			ParseDuration(get("resolution")), get("resolution_escalation"),
-			get("reporting_entity"), get("details_ar"), lat, lon, geoValid, priority,
-			get("external_ticket_id"), get("handling_party_ar"), get("treat"),
-			opened, dispatched, resolved, lifespan, period, repLat, repLon,
-		)
+		err = q.UpsertTicket(ctx, gen.UpsertTicketParams{
+			SrID: srid, Site: site, Source: get("source"), Status: get("status"),
+			StatusDesc: get("status_desc"), StatusDate: strPtr(statusDate),
+			Class1Ar: get("class1_ar"), Class1En: get("class1_en"), Class2Ar: get("class2_ar"), Class2En: get("class2_en"),
+			Class3Ar: get("class3_ar"), Class3En: get("class3_en"), Class4Ar: get("class4_ar"), Class4En: get("class4_en"),
+			WorkZone: get("work_zone"), LocationCode: get("location_code"), BlockName: get("block_name"),
+			ZoneName: get("zone_name"), AssetID: get("asset_id"), RequestorPhone: NormalizePhone(get("requestor_phone")),
+			ContractCode: get("contract_code"), Contractor: get("contractor"),
+			ReportedName: get("reported_name"), ReportedBy: get("reported_by"),
+			ResponseSeconds: intPtr(ParseDuration(get("response"))), ResponseEscalation: get("response_escalation"),
+			ResolutionSeconds: intPtr(ParseDuration(get("resolution"))), ResolutionEscalation: get("resolution_escalation"),
+			ReportingEntity: get("reporting_entity"), DetailsAr: get("details_ar"),
+			Lat: lat, Lon: lon, GeoValid: boolInt(geoValid), Priority: int64(priority),
+			ExternalTicketID: get("external_ticket_id"), HandlingPartyAr: get("handling_party_ar"), Treat: get("treat"),
+			OpenedAt: opened.String, DispatchedAt: strPtr(dispatched), ResolvedAt: strPtr(resolved),
+			LifespanSeconds: intPtr(lifespan), Period: period, RepLat: floatPtr(repLat), RepLon: floatPtr(repLon),
+		})
 		if err != nil {
 			return rep, fmt.Errorf("row %d (SR %d): %w", line, srid, err)
 		}
@@ -479,10 +452,7 @@ func ImportWorkbook(ctx context.Context, db *sql.DB, r io.Reader, source string)
 
 	bm := parseBenchmarks(f)
 	for k, v := range bm {
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO benchmarks(key, period, party, value) VALUES (?,?,?,?)
-			 ON CONFLICT(key, period, party) DO UPDATE SET value = excluded.value`,
-			k.Key, k.Period, k.Party, v); err != nil {
+		if err := q.UpsertBenchmark(ctx, gen.UpsertBenchmarkParams{Key: k.Key, Period: k.Period, Party: k.Party, Value: v}); err != nil {
 			return rep, err
 		}
 	}
@@ -493,8 +463,7 @@ func ImportWorkbook(ctx context.Context, db *sql.DB, r io.Reader, source string)
 		"last_import_source": source,
 		"last_import_rows":   strconv.Itoa(rep.Upserted),
 	} {
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, k, v); err != nil {
+		if err := q.UpsertMeta(ctx, gen.UpsertMetaParams{Key: k, Value: v}); err != nil {
 			return rep, err
 		}
 	}
@@ -718,7 +687,7 @@ func readSurveyRows(r io.Reader, filename string) ([][]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("the survey file is not a readable .xlsx workbook: %w", err)
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		sheets := f.GetSheetList()
 		if len(sheets) == 0 {
 			return nil, errors.New("the survey workbook has no sheets")
@@ -778,6 +747,7 @@ func ImportSurvey(ctx context.Context, db *sql.DB, r io.Reader, filename string)
 		return rep, err
 	}
 	defer tx.Rollback() //nolint:errcheck
+	q := gen.New(tx)
 
 	for li, row := range rows[1:] {
 		line := li + 2
@@ -812,20 +782,19 @@ func ImportSurvey(ctx context.Context, db *sql.DB, r io.Reader, filename string)
 		var matched sql.NullInt64
 		method := ""
 		if hasID {
-			var id int64
-			if err := tx.QueryRowContext(ctx, `SELECT sr_id FROM tickets WHERE sr_id = ?`, srid).Scan(&id); err == nil {
+			if id, err := q.TicketExists(ctx, srid); err == nil {
 				matched, method = sql.NullInt64{Int64: id, Valid: true}, "sr_id"
 			}
 		}
 		if !matched.Valid && phone != "" {
 			var id int64
-			q := `SELECT sr_id FROM tickets WHERE requestor_phone = ? ORDER BY opened_at DESC LIMIT 1`
-			args := []any{phone}
+			var err error
 			if surveyAt.Valid {
-				q = `SELECT sr_id FROM tickets WHERE requestor_phone = ? AND opened_at <= ? ORDER BY opened_at DESC LIMIT 1`
-				args = append(args, surveyAt.String)
+				id, err = q.LatestTicketByPhoneBefore(ctx, gen.LatestTicketByPhoneBeforeParams{RequestorPhone: phone, OpenedAt: surveyAt.String})
+			} else {
+				id, err = q.LatestTicketByPhone(ctx, phone)
 			}
-			if err := tx.QueryRowContext(ctx, q, args...).Scan(&id); err == nil {
+			if err == nil {
 				matched, method = sql.NullInt64{Int64: id, Valid: true}, "phone"
 			}
 		}
@@ -834,19 +803,20 @@ func ImportSurvey(ctx context.Context, db *sql.DB, r io.Reader, filename string)
 		if hasID {
 			srArg = sql.NullInt64{Int64: srid, Valid: true}
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO survey_responses
-			(sr_id, requestor_phone, csat_score, ces_score, speed_score, survey_at, matched_sr_id, match_method, source_file)
-			VALUES (?,?,?,?,?,?,?,?,?)`, srArg, phone, csat, ces, speed, surveyAt, matched, method, filename); err != nil {
+		if err := q.InsertSurveyResponse(ctx, gen.InsertSurveyResponseParams{
+			SrID: intPtr(srArg), RequestorPhone: phone, CsatScore: intPtr(csat), CesScore: intPtr(ces),
+			SpeedScore: intPtr(speed), SurveyAt: strPtr(surveyAt), MatchedSrID: intPtr(matched),
+			MatchMethod: method, SourceFile: filename,
+		}); err != nil {
 			return rep, err
 		}
 		if !matched.Valid {
 			rep.Unmatched++
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE tickets SET
-			csat_score = COALESCE(?, csat_score), ces_score = COALESCE(?, ces_score),
-			speed_score = COALESCE(?, speed_score), survey_at = COALESCE(?, survey_at, datetime('now'))
-			WHERE sr_id = ?`, csat, ces, speed, surveyAt, matched.Int64); err != nil {
+		if err := q.ApplySurvey(ctx, gen.ApplySurveyParams{
+			Csat: intPtr(csat), Ces: intPtr(ces), Speed: intPtr(speed), SurveyAt: strPtr(surveyAt), SrID: matched.Int64,
+		}); err != nil {
 			return rep, err
 		}
 		if method == "sr_id" {
@@ -856,4 +826,33 @@ func ImportSurvey(ctx context.Context, db *sql.DB, r io.Reader, filename string)
 		}
 	}
 	return rep, tx.Commit()
+}
+
+// sql.Null* → the pointer types sqlc uses for nullable columns.
+func strPtr(n sql.NullString) *string {
+	if !n.Valid {
+		return nil
+	}
+	return &n.String
+}
+
+func intPtr(n sql.NullInt64) *int64 {
+	if !n.Valid {
+		return nil
+	}
+	return &n.Int64
+}
+
+func floatPtr(n sql.NullFloat64) *float64 {
+	if !n.Valid {
+		return nil
+	}
+	return &n.Float64
+}
+
+func boolInt(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
 }
