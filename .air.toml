@@ -3,11 +3,11 @@ root = "."
 tmp_dir = "tmp"
 
 [build]
-  cmd = "templ generate && tailwindcss -i web/static/css/build.css -o web/static/css/app.min.css && go build -o ./tmp/server ./cmd/server"
+  cmd = "templ generate && tailwindcss -i web/styles/input.css -o web/static/css/app.css && go build -o ./tmp/server ./cmd/server"
   entrypoint = ["./tmp/server"]
   include_ext = ["go", "templ", "sql", "css", "js"]
   exclude_dir = ["tmp", "data", "bin", "node_modules", ".git", ".claude"]
-  exclude_file = ["web/static/css/app.min.css"]
+  exclude_file = ["web/static/css/app.css"]
   exclude_regex = ["_templ\\.go$", "_test\\.go$"]
   delay = 300
   kill_delay = "1s"

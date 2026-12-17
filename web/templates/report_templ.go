@@ -82,7 +82,7 @@ func Report(vm ReportVM) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "</title><link rel=\"icon\" type=\"image/png\" href=\"/static/img/favicon.png\"><link rel=\"stylesheet\" href=\"/static/css/tokens.css\"><link rel=\"stylesheet\" href=\"/static/vendor/maplibre-gl.css\"><link rel=\"stylesheet\" href=\"/static/css/app.min.css\"><script src=\"/static/vendor/maplibre-gl.js\" defer></script><script src=\"/static/js/report.js\" defer></script></head><body class=\"rp\" data-lang=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "</title><link rel=\"icon\" type=\"image/png\" href=\"/static/img/favicon.png\"><link rel=\"stylesheet\" href=\"/static/css/tokens.css\"><link rel=\"stylesheet\" href=\"/static/vendor/maplibre-gl.css\"><link rel=\"stylesheet\" href=\"/static/css/app.css\"><script src=\"/static/vendor/maplibre-gl.js\" defer></script><script src=\"/static/js/report.js\" defer></script></head><body class=\"rp\" data-lang=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

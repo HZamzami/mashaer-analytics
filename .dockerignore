@@ -10,3 +10,4 @@ tmp
 backups
 .env
 .env.prod
+web/static/css/app.css

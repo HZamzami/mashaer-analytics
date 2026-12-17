@@ -128,7 +128,7 @@ func TestEveryRouteReturns200(t *testing.T) {
 		{"/partials/ticket/64529?lang=en", "text/html"},
 		{"/partials/block/" + block + "?site=MINA", "text/html"},
 		{"/partials/block/" + block, "text/html"},
-		{"/static/css/kidana.css", "text/css"},
+		{"/static/css/tokens.css", "text/css"},
 		{"/static/js/map.js", "javascript"},
 		{"/healthz", "text/plain"},
 		{"/?q=" + url.QueryEscape("مكيف") + "&out=ignore", "text/html"},

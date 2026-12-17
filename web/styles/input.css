@@ -1,0 +1,9 @@
+/* Build entry for the standalone Tailwind CLI (`just css`, and air in dev).
+   Output: web/static/css/app.css — built in Docker and embedded, so the
+   server needs no Node and the browser never compiles CSS. */
+@import "./kidana.css"; /* contains @import "tailwindcss" + the kit @theme */
+@import "./app.css";
+@import "./report.css";
+
+@source "../templates"; /* .templ + .go (Icon classes, phaseDot, …) */
+@source "../static/js"; /* classes assembled in JS strings (legend, chart subtitles) */

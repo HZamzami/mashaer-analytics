@@ -10,9 +10,9 @@ import (
 // the kit components plus classes that only appear in templates or JS
 // strings. A failure usually means `just css` was not run after an edit.
 func TestCompiledCSS(t *testing.T) {
-	b, err := fs.ReadFile(Static, "css/app.min.css")
+	b, err := fs.ReadFile(Static, "css/app.css")
 	if err != nil {
-		t.Fatalf("app.min.css missing — run `just css`: %v", err)
+		t.Fatalf("app.css missing — run `just css`: %v", err)
 	}
 	css := string(b)
 	for _, sel := range []string{
@@ -21,11 +21,11 @@ func TestCompiledCSS(t *testing.T) {
 		"#map{", ".maplibregl-popup-content", "@font-face",
 	} {
 		if !strings.Contains(css, sel) {
-			t.Errorf("app.min.css lacks %q — run `just css`", sel)
+			t.Errorf("app.css lacks %q — run `just css`", sel)
 		}
 	}
 	if strings.Contains(css, "@apply") || strings.Contains(css, "@import \"tailwindcss\"") {
-		t.Error("app.min.css looks uncompiled")
+		t.Error("app.css looks uncompiled")
 	}
 }
 

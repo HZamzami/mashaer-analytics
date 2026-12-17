@@ -9,3 +9,4 @@ backups/
 .env.prod
 # source workbooks hold operational data; mount them, never commit them
 *.xlsx
+/web/static/css/app.css

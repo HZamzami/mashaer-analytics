@@ -13,7 +13,7 @@ FROM golang:${GO_VERSION}-trixie AS dev
 ARG TARGETARCH=amd64
 ARG TEMPL_VERSION=v0.3.1118
 ARG SQLC_VERSION=1.31.1
-ARG GOOSE_VERSION=v3.30.1
+ARG GOOSE_VERSION=v3.30.2
 ARG AIR_VERSION=v1.67.4
 ARG TAILWIND_VERSION=v4.3.5
 ARG GOLANGCI_VERSION=2.15.0
@@ -57,7 +57,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN templ generate \
- && tailwindcss -i web/static/css/build.css -o web/static/css/app.min.css --minify \
+ && tailwindcss -i web/styles/input.css -o web/static/css/app.css --minify \
  && go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server \
  && mkdir -p /out/data
 
